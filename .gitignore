@@ -5,3 +5,8 @@ __pycache__/
 .devctl.toml
 /dist/
 target/
+
+# docs site (VitePress)
+docs/node_modules/
+docs/.vitepress/dist/
+docs/.vitepress/cache/

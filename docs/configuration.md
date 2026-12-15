@@ -4,8 +4,8 @@ devctl never needs a tracked file in your repos.
 
 | file | what it holds |
 |---|---|
-| `~/.config/devctl/config.toml` | your settings and global services ([example](../examples/config.toml)) |
-| `<repo>/.devctl/project.toml` | one project: services, profiles, env, process rules ([example](../examples/project.toml)). Shared by every worktree of the repo. |
+| `~/.config/devctl/config.toml` | your settings and global services ([example](https://github.com/pomaretta/devctl/blob/main/examples/config.toml)) |
+| `<repo>/.devctl/project.toml` | one project: services, profiles, env, process rules ([example](https://github.com/pomaretta/devctl/blob/main/examples/project.toml)). Shared by every worktree of the repo. |
 | `<workspace>/.devctl/workspace.toml` | overrides for one worktree or folder: domain, profile, env |
 | `~/.config/devctl/projects/<repo>.toml` | project metadata (who created it, owner, domain policy, folders); the whole project config with `devctl init --central` |
 
