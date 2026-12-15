@@ -24,16 +24,19 @@ env:
 
 jobs:
   build:
-    name: build ${{ matrix.target }}
+    # one job per runner: both macOS binaries come from the same macOS runner (the Intel one is
+    # cross-compiled), so a release needs a single, often scarce, hosted macOS machine
+    name: build ${{ matrix.name }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { target: aarch64-apple-darwin, os: macos-latest }
-          - { target: x86_64-apple-darwin, os: macos-latest }
-          - { target: x86_64-unknown-linux-musl, os: ubuntu-latest }
-          - { target: aarch64-unknown-linux-musl, os: ubuntu-24.04-arm }
+          - { name: macos, os: macos-latest, targets: "aarch64-apple-darwin x86_64-apple-darwin" }
+          - { name: linux-x86_64, os: ubuntu-latest, targets: x86_64-unknown-linux-musl }
+          - { name: linux-arm64, os: ubuntu-24.04-arm, targets: aarch64-unknown-linux-musl }
     runs-on: ${{ matrix.os }}
+    env:
+      TARGETS: ${{ matrix.targets }}
     steps:
       - uses: actions/checkout@v4
       - name: check the tag
@@ -41,10 +44,11 @@ jobs:
           case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "tag must look like v1.2.3, got $TAG" >&2; exit 1 ;; esac
       - name: rust toolchain
         run: |
-          rustup toolchain install stable --profile minimal --target ${{ matrix.target }}
+          rustup toolchain install stable --profile minimal
+          for t in $TARGETS; do rustup target add --toolchain stable "$t"; done
           rustup default stable
       - name: musl tools
-        if: contains(matrix.target, 'musl')
+        if: contains(matrix.targets, 'musl')
         run: sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools
       - uses: actions/cache@v4
         with:
@@ -52,31 +56,37 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ matrix.target }}-cargo-${{ hashFiles('Cargo.lock') }}
+          key: ${{ matrix.name }}-cargo-${{ hashFiles('Cargo.lock') }}
       - name: build
         run: |
           export DEVCTL_VERSION="${TAG#v}"
-          cargo build --release --locked --target ${{ matrix.target }}
+          for t in $TARGETS; do cargo build --release --locked --target "$t"; done
       - name: package
         run: |
-          name="devctl-${{ matrix.target }}"
-          mkdir -p "dist/$name"
-          cp "target/${{ matrix.target }}/release/devctl" "dist/$name/devctl"
-          cp -R agents examples LICENSE README.md "dist/$name/"
-          tar -C dist -czf "dist/$name.tar.gz" "$name"
-          cd dist
-          if command -v sha256sum >/dev/null; then sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
-          else shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; fi
-          cat "$name.tar.gz.sha256"
-      - name: smoke test the binary
-        if: matrix.target != 'x86_64-apple-darwin' || runner.arch == 'X64'
+          for t in $TARGETS; do
+            name="devctl-$t"
+            mkdir -p "dist/$name"
+            cp "target/$t/release/devctl" "dist/$name/devctl"
+            cp -R agents examples LICENSE README.md "dist/$name/"
+            tar -C dist -czf "dist/$name.tar.gz" "$name"
+            ( cd dist
+              if command -v sha256sum >/dev/null; then sha256sum "$name.tar.gz" > "$name.tar.gz.sha256"
+              else shasum -a 256 "$name.tar.gz" > "$name.tar.gz.sha256"; fi
+              cat "$name.tar.gz.sha256" )
+          done
+      - name: smoke test the binaries
         run: |
-          v="$("target/${{ matrix.target }}/release/devctl" --version)"
-          echo "$v"
-          [ "$v" = "devctl ${TAG#v}" ]
+          host="$(uname -m)"; if [ "$host" = arm64 ]; then host=aarch64; fi
+          for t in $TARGETS; do
+            case "$t" in "$host"-*) ;; *) echo "skip $t (can't run on $host)"; continue ;; esac
+            v="$("target/$t/release/devctl" --version)"
+            echo "$t: $v"
+            [ "$v" = "devctl ${TAG#v}" ]
+          done
+          for t in $TARGETS; do file "target/$t/release/devctl"; done
       - uses: actions/upload-artifact@v4
         with:
-          name: devctl-${{ matrix.target }}
+          name: devctl-${{ matrix.name }}
           path: |
             dist/*.tar.gz
             dist/*.sha256
