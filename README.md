@@ -1,11 +1,10 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="devctl" width="330">
+  <img src="assets/logo.svg" alt="devctl" width="392">
 </p>
 
 <p align="center">
   <b>Every local service has an owner.</b><br>
-  Isolate, share and trace the dev services, containers and processes on your Mac,<br>
-  per project, worktree and folder, whether you started them or a coding agent did.
+  Isolate, share and trace the dev services, containers and processes on your Mac, per project, worktree and folder, whether you started them or a coding agent did.
 </p>
 
 <p align="center">
@@ -17,6 +16,35 @@
 </p>
 
 ---
+
+## Install
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh
+```
+
+Requirements: **macOS**, **Python 3.11+** (standard library only) and
+**[OrbStack](https://orbstack.dev)** for containers and `.local` domains. Without
+OrbStack, process monitoring still works.
+
+The installer:
+- puts `devctl` in `~/.local/bin` and a starter config in `~/.config/devctl/`;
+- adds `.devctl/` to your global gitignore;
+- installs instructions for the coding agents it finds (Claude Code skills and session
+  hooks, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, Kiro steering);
+- loads two launchd agents: a watcher that records who starts what, and a leftover check
+  every 15 minutes.
+
+Every change is listed at the end. Options: `--version vX.Y.Z`, `--no-agents`,
+`--no-hooks`, `--no-daemon`, `--no-gitignore`, `--prefix DIR`.
+
+To uninstall (add `--purge` to also remove config and data):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh -s -- --uninstall
+```
+
+## Why
 
 You work on several projects, branches and worktrees at once, often with coding agents
 starting things for you. Soon `localhost:3000` is taken and nobody knows by what, two
@@ -46,31 +74,6 @@ devctl.local                     the dashboard
   globally) or in `~/.config/devctl`. Nothing to commit, nothing for teammates to notice.
 - **A dashboard** at `http://devctl.local`, `devctl report --json` for scheduled agents, and
   macOS notifications for leftovers.
-
-## Install
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh
-```
-
-Requirements: **macOS**, **Python 3.11+** (standard library only) and
-**[OrbStack](https://orbstack.dev)** for containers and `.local` domains. Without
-OrbStack, process monitoring still works.
-
-The installer:
-- puts `devctl` in `~/.local/bin` and a starter config in `~/.config/devctl/`;
-- adds `.devctl/` to your global gitignore;
-- installs instructions for the coding agents it finds (Claude Code skills and session
-  hooks, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, Kiro steering);
-- loads two launchd agents: a watcher that records who starts what, and a leftover check
-  every 15 minutes.
-
-Every change is listed at the end. Options: `--version vX.Y.Z`, `--no-agents`,
-`--no-hooks`, `--no-daemon`, `--no-gitignore`, `--prefix DIR`.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh -s -- --uninstall   # --purge also removes config and data
-```
 
 ## Quick start
 
