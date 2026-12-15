@@ -380,6 +380,11 @@ pub fn docker_ok() -> bool {
     d.unwrap()
 }
 
+/// forget the cached `docker info` result (Python: _docker = None)
+pub fn reset_docker() {
+    *DOCKER.lock().unwrap() = None;
+}
+
 pub fn need_docker() {
     if !docker_ok() {
         die("docker is not running (start OrbStack)");
@@ -1102,4 +1107,45 @@ pub fn say_str(s: &str) {
 
 pub fn isatty(fd: i32) -> bool {
     unsafe { libc::isatty(fd) == 1 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn agent_detection() {
+        assert_eq!(
+            agent_from_env(Some("X=1 CLAUDE_PID=42 CLAUDE_CODE_SESSION_ID=s1")),
+            (Some("claude".into()), Some(42), Some("s1".into()))
+        );
+        assert_eq!(
+            agent_from_env(Some("DEVCTL_AGENT_NAME=bot DEVCTL_AGENT_SESSION=abc CLAUDE_PID=1")),
+            (Some("bot".into()), None, Some("abc".into()))
+        );
+        assert_eq!(agent_from_env(Some("PATH=/bin")), (None, None, None));
+        assert!(is_agent_author("codex:1234") && !is_agent_author("user"));
+    }
+
+    #[test]
+    fn helpers() {
+        assert_eq!(slug("Hello World!!", 40), "hello-world");
+        assert_eq!(slug("---", 40), "x");
+        assert_eq!(envname("my-svc.db"), "MY_SVC_DB");
+        assert_eq!(etime_to_s("1-02:03:04"), 93784);
+        assert_eq!(etime_to_s("05:06"), 306);
+        assert_eq!(human(Some(7200)), "2h");
+        assert_eq!(human(None), "?");
+        // same bytes as Python's json.dumps(..., sort_keys=True), so container hashes carry over
+        assert_eq!(py_dumps(&json!({"b": [1, "\u{e9}"], "a": null}), true, None, true), "{\"a\": null, \"b\": [1, \"\\u00e9\"]}");
+        assert_eq!(chash(&json!(["alpine:3", [], [], {}])), "b9454c83f622");
+    }
+
+    #[test]
+    fn toml_roundtrip() {
+        let v = json!({"owner": "acme", "env": {"A": "1"}, "services": {"pg": {"image": "postgres:17", "ports": [5432]}}});
+        let t = dump_toml(&v, &[]);
+        assert_eq!(t, "owner = \"acme\"\nenv = { A = \"1\" }\n\n[services.pg]\nimage = \"postgres:17\"\nports = [5432]\n");
+        assert_eq!(parse_toml(&t).unwrap(), v);
+    }
 }

@@ -25,6 +25,11 @@ static _OWNER: LazyLock<Mutex<HashMap<(String, String), Option<String>>>> =
 static RX_ORG: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"[:/]([^/:]+)/[^/]+?(?:\.git)?$").unwrap());
 
+/// _OWNER.clear()
+pub fn owner_cache_clear() {
+    _OWNER.lock().unwrap().clear();
+}
+
 pub fn _remote_org(path: &Path) -> Option<String> {
     let url = out(&["git", "-C", &ps(path), "remote", "get-url", "origin"]);
     RX_ORG.captures(url.trim()).map(|c| c[1].to_string())
@@ -261,6 +266,7 @@ pub fn glob_toml(dir: &Path) -> Vec<PathBuf> {
             rd.filter_map(|e| e.ok())
                 .map(|e| e.path())
                 .filter(|p| p.extension().map(|x| x == "toml").unwrap_or(false))
+                .filter(|p| !p.file_name().map(|n| n.to_string_lossy().starts_with('.')).unwrap_or(true))
                 .collect()
         })
         .unwrap_or_default();

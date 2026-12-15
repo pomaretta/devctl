@@ -23,9 +23,12 @@
 curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh
 ```
 
-Requirements: **macOS**, **Python 3.11+** (standard library only) and
-**[OrbStack](https://orbstack.dev)** for containers and `.local` domains. Without
-OrbStack, process monitoring still works.
+It installs the latest [release](https://github.com/pomaretta/devctl/releases): a single
+native binary (macOS arm64 / x86_64, Linux x86_64 / arm64), checksum-verified.
+
+Requirements: **macOS** and **[OrbStack](https://orbstack.dev)** for containers and
+`.local` domains. Without OrbStack, process monitoring still works. Nothing else: no
+Python, no runtime.
 
 The installer:
 - puts `devctl` in `~/.local/bin` and a starter config in `~/.config/devctl/`;
@@ -38,6 +41,15 @@ The installer:
 
 Every change is listed at the end. Options: `--version vX.Y.Z`, `--no-agents`,
 `--no-mcp`, `--no-hooks`, `--no-daemon`, `--no-gitignore`, `--prefix DIR`.
+
+To update later:
+
+```sh
+devctl update            # to the latest release (also refreshes skills and agent instructions)
+devctl update --check    # only tell whether there is a newer one
+```
+
+From a clone, `./install.sh` builds that checkout with `cargo` and installs it.
 
 To uninstall (add `--purge` to also remove config and data):
 

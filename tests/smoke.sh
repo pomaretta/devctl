@@ -7,9 +7,9 @@ export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.
 mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini" "$HOME/.kiro"
 pass() { printf '  ok  %s\n' "$*"; }
 
-python3 -m py_compile "$ROOT/bin/devctl"; pass "compiles"
-"$ROOT/bin/devctl" --version | grep -q '^devctl '; pass "--version"
-"$ROOT/bin/devctl" help >/dev/null; pass "help"
+( cd "$ROOT" && cargo build --release --quiet ); D="$ROOT/target/release/devctl"; pass "builds"
+"$D" --version | grep -q '^devctl '; pass "--version"
+"$D" help >/dev/null; pass "help"
 sh -n "$ROOT/install.sh"; pass "install.sh syntax"
 python3 -c "import tomllib,sys;[tomllib.load(open(f,'rb')) for f in sys.argv[1:]]" "$ROOT"/examples/*.toml; pass "examples parse"
 
@@ -38,16 +38,9 @@ grep -q 'postgres:17' "$R/.devctl/project.toml"; pass "service add writes .devct
 ( cd "$R" && "$HOME/bin/devctl" context --json ) | python3 -c "
 import json,sys; d=json.load(sys.stdin); assert d['domain']=='main.api.acme.local', d['domain']"; pass "owner domain main.api.acme.local"
 
-# agents
-DEVCTL_AGENT_NAME=my-agent DEVCTL_AGENT_SESSION=abcdef123456 python3 - "$HOME/bin/devctl" <<'PY'
-import sys
-from importlib.machinery import SourceFileLoader
-m = SourceFileLoader("d", sys.argv[1]).load_module()
-assert m.author() == "my-agent:abcdef12", m.author()
-assert m.agent_from_env("X=1 CLAUDE_PID=42 CLAUDE_CODE_SESSION_ID=s1") == ("claude", 42, "s1")
-assert m.is_agent_author("codex:1234") and not m.is_agent_author("user")
-PY
-pass "agent detection"
+# agents (agent_from_env / is_agent_author also have unit tests: cargo test)
+( cd "$R" && DEVCTL_AGENT_NAME=my-agent DEVCTL_AGENT_SESSION=abcdef123456 "$HOME/bin/devctl" project create agentmade >/dev/null )
+grep -q 'created_by = "my-agent:abcdef12"' "$HOME/.config/devctl/projects/agentmade.toml"; pass "agent detection (author)"
 ( cd "$R" && "$HOME/bin/devctl" agent context </dev/null ) | grep -q 'devctl'; pass "agent context"
 
 # MCP: handshake, tools, a call
@@ -64,11 +57,12 @@ c=r[3]['result']; assert not c['isError'] and c['structuredContent']['domain']==
 "
 pass "MCP server: handshake, tools, context"
 
-# piped (curl | sh): downloads, here from a local tarball of this checkout
-mkdir -p "$T/pkg/devctl-main"; cp -R "$ROOT/bin" "$ROOT/agents" "$ROOT/examples" "$T/pkg/devctl-main/"
-tar -czf "$T/src.tgz" -C "$T/pkg" devctl-main
+# piped (curl | sh): downloads a release, here a local tarball laid out like the release assets
+mkdir -p "$T/pkg/devctl-test"; cp "$D" "$T/pkg/devctl-test/devctl"; cp -R "$ROOT/agents" "$ROOT/examples" "$T/pkg/devctl-test/"
+tar -czf "$T/src.tgz" -C "$T/pkg" devctl-test
 ( cd "$T" && DEVCTL_TARBALL="file://$T/src.tgz" sh -s -- --no-daemon --no-gitignore --prefix "$HOME/bin2" < "$ROOT/install.sh" >/dev/null )
 "$HOME/bin2/devctl" --version >/dev/null; pass "piped install downloads"
+"$HOME/bin2/devctl" help | grep -q 'update \[--check'; pass "update command listed"
 
 sh "$ROOT/install.sh" --uninstall --prefix "$HOME/bin" >/dev/null
 [ ! -e "$HOME/bin/devctl" ]

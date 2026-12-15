@@ -6,6 +6,17 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Rust
+- devctl is now a native Rust binary (was a Python script): faster startup and scans,
+  no Python needed. Same commands, output, config files and docker labels; containers
+  created by the Python version are reused.
+- Releases: tagging `vX.Y.Z` builds macOS (arm64, x86_64) and Linux (x86_64, arm64, static
+  musl) binaries and publishes them with checksums on GitHub Releases.
+- `install.sh` installs the latest release (or `--version vX.Y.Z`); from a clone it builds
+  the checkout with cargo. It no longer needs Python.
+- `devctl update` moves to the latest release (`--check` to only look, `--version` to pick
+  one), refreshing skills and agent instructions and restarting the background watcher.
+
 The first release will be **0.1.0**. What it contains so far:
 
 ### Isolation and sharing

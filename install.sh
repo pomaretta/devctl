@@ -3,11 +3,13 @@
 #
 #   curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh
 #   curl -fsSL https://raw.githubusercontent.com/pomaretta/devctl/main/install.sh | sh -s -- --version v0.1.0
-#   ./install.sh                 # from a clone: installs that checkout
+#   ./install.sh                 # from a clone: builds and installs that checkout (needs cargo)
 #   ./install.sh --uninstall     # remove devctl (config and data are kept; --purge removes them)
+#   devctl update                # later: move to the latest release
 #
 # Options:
-#   --version REF     tag or branch to install (default: main)
+#   --version TAG     release to install (default: the latest release)
+#   --from-source     from a clone: build it with cargo instead of downloading a release
 #   --prefix DIR      where the devctl command goes (default: ~/.local/bin)
 #   --no-agents       don't install agent instructions / skills / hooks
 #   --no-hooks        install agent instructions but no session hooks
@@ -21,13 +23,15 @@
 set -eu
 
 REPO="${DEVCTL_REPO:-pomaretta/devctl}"
-REF="main"
+REF="latest"
+FROM_SOURCE=0
 PREFIX="${HOME}/.local/bin"
 AGENTS=1 HOOKS=1 MCP=1 DAEMON=1 GITIGNORE=1 UNINSTALL=0 PURGE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --version|--ref) REF="$2"; shift 2 ;;
+    --from-source) FROM_SOURCE=1; shift ;;
     --prefix) PREFIX="$2"; shift 2 ;;
     --no-agents) AGENTS=0; HOOKS=0; MCP=0; shift ;;
     --no-mcp) MCP=0; shift ;;
@@ -36,7 +40,7 @@ while [ $# -gt 0 ]; do
     --no-gitignore) GITIGNORE=0; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
-    -h|--help) sed -n '2,20p' "$0" 2>/dev/null || true; exit 0 ;;
+    -h|--help) sed -n '2,22p' "$0" 2>/dev/null || true; exit 0 ;;
     *) echo "unknown option: $1 (see --help)" >&2; exit 2 ;;
   esac
 done
@@ -62,78 +66,30 @@ banner() {
 }
 
 # ---------------------------------------------------------------- uninstall
+# The JSON / TOML / markdown edits are done by devctl itself (`devctl _install …`),
+# so the installer needs nothing but a POSIX shell, curl (or wget) and tar.
+DEVCTL_BIN="$PREFIX/devctl"
+helper() { if [ -x "$DEVCTL_BIN" ]; then "$DEVCTL_BIN" _install "$@"; fi; }
+
 unhook_claude() {
   settings="$HOME/.claude/settings.json"
   [ -f "$settings" ] || return 0
-  python3 - "$settings" <<'PY'
-import json, sys
-p = sys.argv[1]
-d = json.load(open(p))
-hooks = d.get("hooks", {})
-for ev in list(hooks):
-    groups = []
-    for g in hooks[ev]:
-        g["hooks"] = [h for h in g.get("hooks", []) if "devctl hook" not in h.get("command", "")]
-        if g["hooks"]:
-            groups.append(g)
-    if groups:
-        hooks[ev] = groups
-    else:
-        del hooks[ev]
-if not hooks:
-    d.pop("hooks", None)
-json.dump(d, open(p, "w"), indent=2)
-PY
+  helper claude-hooks remove "$settings"
 }
 
 strip_block() {   # remove the devctl block from an instructions file
-  f="$1"
-  [ -f "$f" ] || return 0
-  python3 - "$f" <<'PY'
-import re, sys
-p = sys.argv[1]
-s = open(p).read()
-s2 = re.sub(r"\n?<!-- devctl:start -->.*?<!-- devctl:end -->\n?", "\n", s, flags=re.S)
-if s2 != s:
-    open(p, "w").write(s2.strip() + "\n" if s2.strip() else "")
-PY
+  [ -f "$1" ] || return 0
+  helper strip-block "$1"
 }
 
 mcp_json() {   # mcp_json FILE add|remove [COMMAND]: the devctl entry under "mcpServers"
-  python3 - "$@" <<'PY'
-import json, os, sys
-p, op = sys.argv[1], sys.argv[2]
-if op == "remove" and not os.path.exists(p):
-    sys.exit(0)
-try:
-    d = json.load(open(p)) if os.path.exists(p) and os.path.getsize(p) else {}
-except json.JSONDecodeError:
-    print(f"  ! {p} is not valid JSON: left alone", file=sys.stderr); sys.exit(0)
-srv = d.setdefault("mcpServers", {})
-if op == "add":
-    srv["devctl"] = {"command": sys.argv[3], "args": ["mcp"]}
-else:
-    srv.pop("devctl", None)
-    if not srv:
-        d.pop("mcpServers", None)
-os.makedirs(os.path.dirname(p), exist_ok=True)
-json.dump(d, open(p, "w"), indent=2)
-PY
+  helper mcp-json "$2" "$1" "${3:-}"
 }
 
 mcp_codex() {   # mcp_codex add|remove [COMMAND]: a marked block in ~/.codex/config.toml
   f="$HOME/.codex/config.toml"
   [ "$1" = add ] || [ -f "$f" ] || return 0
-  touch "$f"
-  python3 - "$f" "$@" <<'PY'
-import re, sys
-p, op = sys.argv[1], sys.argv[2]
-s = open(p).read()
-s = re.sub(r"\n?# devctl:start\n.*?# devctl:end\n?", "\n", s, flags=re.S).strip()
-if op == "add":
-    s = (s + "\n\n" if s else "") + f'# devctl:start\n[mcp_servers.devctl]\ncommand = "{sys.argv[3]}"\nargs = ["mcp"]\n# devctl:end'
-open(p, "w").write(s + "\n" if s else "")
-PY
+  helper mcp-codex "$1" "$f" "${2:-}"
 }
 
 mcp_claude() {   # mcp_claude add|remove [COMMAND]: user-scope server in Claude Code
@@ -155,7 +111,7 @@ if [ "$UNINSTALL" = 1 ]; then
     fi
   done
   docker rm -f devctl-ui >/dev/null 2>&1 || true
-  rm -f "$PREFIX/devctl" && ok "removed $PREFIX/devctl"
+  [ -x "$DEVCTL_BIN" ] || warn "$DEVCTL_BIN not found: agent settings that mention devctl are left as they are"
   rm -rf "$HOME/.claude/skills/devctl" "$HOME/.claude/skills/devctl-setup"
   unhook_claude && ok "Claude Code skills and hooks removed"
   mcp_claude remove; mcp_codex remove
@@ -166,6 +122,7 @@ if [ "$UNINSTALL" = 1 ]; then
   rm -f "$HOME/.kiro/steering/devctl.md"
   ok "agent instructions removed (Codex, Gemini, Kiro)"
   rm -rf "$SHARE/agents" "$SHARE/version"
+  rm -f "$PREFIX/devctl" && ok "removed $PREFIX/devctl"
   if [ "$PURGE" = 1 ]; then
     rm -rf "$CONFIG" "$SHARE" "${XDG_STATE_HOME:-$HOME/.local/state}/devctl" "$HOME/.cache/devctl"
     ok "config, data and state removed"
@@ -181,10 +138,15 @@ banner
 step "Checking your machine"
 OS="$(uname -s)"
 [ "$OS" = Darwin ] || warn "devctl is built for macOS + OrbStack; on $OS the domain features won't work yet"
-command -v python3 >/dev/null 2>&1 || die "python3 is required (3.11 or newer)"
-python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else 1)' \
-  || die "python3 $(python3 -c 'import platform;print(platform.python_version())') is too old: devctl needs 3.11+ (brew install python)"
-ok "python3 $(python3 -c 'import platform;print(platform.python_version())')"
+ARCH="$(uname -m)"
+case "$OS/$ARCH" in
+  Darwin/arm64) TARGET=aarch64-apple-darwin ;;
+  Darwin/x86_64) TARGET=x86_64-apple-darwin ;;
+  Linux/x86_64|Linux/amd64) TARGET=x86_64-unknown-linux-musl ;;
+  Linux/aarch64|Linux/arm64) TARGET=aarch64-unknown-linux-musl ;;
+  *) TARGET="" ;;
+esac
+ok "platform $OS/$ARCH${TARGET:+ ($TARGET)}"
 if command -v docker >/dev/null 2>&1; then
   if docker info 2>/dev/null | grep -qi orbstack; then ok "docker (OrbStack)"
   else warn "docker found, but not OrbStack: <name>.local domains need OrbStack (https://orbstack.dev)"; fi
@@ -194,29 +156,56 @@ fi
 command -v git >/dev/null 2>&1 || warn "no git: worktree detection needs it"
 
 # ---------------------------------------------------------------- source
-step "Getting devctl ($REF)"
-SRC=""
-HERE=""
+step "Getting devctl"
+SRC="" BIN="" HERE=""
+TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 # run as a file (./install.sh), not piped (curl | sh, where $0 is the shell)
 [ -f "$0" ] && [ "$(basename "$0")" = install.sh ] && HERE="$(cd "$(dirname "$0")" && pwd)"
-if [ -n "$HERE" ] && [ -f "$HERE/bin/devctl" ] && [ -d "$HERE/agents" ]; then
-  SRC="$HERE"; ok "from this checkout: $SRC"
-else
-  TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
-  URL="${DEVCTL_TARBALL:-https://codeload.github.com/$REPO/tar.gz/$REF}"
-  if command -v curl >/dev/null 2>&1; then curl -fsSL "$URL" -o "$TMP/src.tgz" || die "download failed: $URL"
-  elif command -v wget >/dev/null 2>&1; then wget -qO "$TMP/src.tgz" "$URL" || die "download failed: $URL"
+fetch() {   # fetch URL FILE
+  if command -v curl >/dev/null 2>&1; then curl -fsSL --retry 2 "$1" -o "$2"
+  elif command -v wget >/dev/null 2>&1; then wget -qO "$2" "$1"
   else die "curl or wget is required"; fi
-  tar -xzf "$TMP/src.tgz" -C "$TMP"
-  SRC="$(find "$TMP" -mindepth 1 -maxdepth 1 -type d | head -1)"
-  [ -f "$SRC/bin/devctl" ] || die "the archive has no bin/devctl ($URL)"
-  ok "downloaded $REPO@$REF"
+}
+sha256() {
+  if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{print $1}'
+  else shasum -a 256 "$1" | awk '{print $1}'; fi
+}
+if [ -n "$HERE" ] && [ -f "$HERE/Cargo.toml" ] && [ -d "$HERE/agents" ] && { [ "$FROM_SOURCE" = 1 ] || [ "$REF" = latest ]; } && [ -z "${DEVCTL_TARBALL:-}" ]; then
+  # a clone: build that checkout
+  command -v cargo >/dev/null 2>&1 || die "building from this checkout needs cargo (https://rustup.rs), or run: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh"
+  say "  ${D}cargo build --release (in $HERE)${N}"
+  ( cd "$HERE" && cargo build --release --quiet ) || die "cargo build failed"
+  SRC="$HERE"; BIN="$HERE/target/release/devctl"
+  ok "built from this checkout: $SRC"
+else
+  [ "$FROM_SOURCE" = 0 ] || die "--from-source needs a clone of the repository"
+  [ -n "$TARGET" ] || [ -n "${DEVCTL_TARBALL:-}" ] || die "no release is built for $OS/$ARCH: build from a clone with cargo (./install.sh)"
+  ASSET="devctl-$TARGET.tar.gz"
+  if [ -n "${DEVCTL_TARBALL:-}" ]; then URL="$DEVCTL_TARBALL"
+  elif [ "$REF" = latest ]; then URL="https://github.com/$REPO/releases/latest/download/$ASSET"
+  else case "$REF" in v*) ;; *) REF="v$REF" ;; esac; URL="https://github.com/$REPO/releases/download/$REF/$ASSET"; fi
+  fetch "$URL" "$TMP/devctl.tgz" || die "download failed: $URL (is there a release for $TARGET?)"
+  if [ -z "${DEVCTL_TARBALL:-}" ]; then
+    if fetch "$URL.sha256" "$TMP/devctl.sha256" 2>/dev/null; then
+      want="$(awk '{print $1}' "$TMP/devctl.sha256")"; got="$(sha256 "$TMP/devctl.tgz")"
+      [ "$want" = "$got" ] || die "checksum mismatch for $ASSET: expected $want, got $got"
+      ok "checksum verified"
+    else
+      warn "no checksum published for $ASSET: not verified"
+    fi
+  fi
+  mkdir -p "$TMP/x"; tar -xzf "$TMP/devctl.tgz" -C "$TMP/x"
+  SRC="$(find "$TMP/x" -mindepth 1 -maxdepth 1 -type d | head -1)"
+  [ -n "$SRC" ] && [ -f "$SRC/devctl" ] || die "the archive has no devctl binary ($URL)"
+  BIN="$SRC/devctl"
+  ok "downloaded $REPO ${REF} ($TARGET)"
 fi
 
 # ---------------------------------------------------------------- install
 step "Installing"
 mkdir -p "$PREFIX" "$SHARE" "$CONFIG/projects" "$HOME/.cache/devctl"
-cp "$SRC/bin/devctl" "$PREFIX/devctl"; chmod +x "$PREFIX/devctl"
+rm -f "$PREFIX/devctl.new"; cp "$BIN" "$PREFIX/devctl.new"; chmod 755 "$PREFIX/devctl.new"
+mv -f "$PREFIX/devctl.new" "$PREFIX/devctl"   # atomic: a running devctl (the watcher) keeps working
 VERSION="$("$PREFIX/devctl" --version 2>/dev/null | awk '{print $NF}')"
 printf '%s\n' "$VERSION" > "$SHARE/version"
 ok "devctl $VERSION → $PREFIX/devctl"
@@ -242,15 +231,8 @@ if [ "$GITIGNORE" = 1 ] && command -v git >/dev/null 2>&1; then
 fi
 
 # ---------------------------------------------------------------- agents
-BLOCK() {
-  printf '<!-- devctl:start -->\n'
-  cat "$SHARE/agents/AGENTS.md"
-  printf '\n<!-- devctl:end -->\n'
-}
 add_block() {   # add or refresh the devctl block in an agent's global instructions file
-  f="$1"; mkdir -p "$(dirname "$f")"; touch "$f"
-  strip_block "$f"
-  { [ -s "$f" ] && printf '\n'; BLOCK; } >> "$f"
+  helper add-block "$1" "$SHARE/agents/AGENTS.md"
 }
 
 if [ "$AGENTS" = 1 ]; then
@@ -267,20 +249,7 @@ if [ "$AGENTS" = 1 ]; then
       settings="$HOME/.claude/settings.json"
       [ -f "$settings" ] || echo '{}' > "$settings"
       cp "$settings" "$settings.bak-devctl"
-      python3 - "$settings" "$PREFIX/devctl" <<'PY'
-import json, sys
-p, exe = sys.argv[1], sys.argv[2]
-d = json.load(open(p))
-hooks = d.setdefault("hooks", {})
-for event, arg in (("SessionStart", "session-start"), ("SessionEnd", "session-end")):
-    cmd = f"{exe} hook {arg}"
-    groups = hooks.setdefault(event, [])
-    for g in groups:
-        g["hooks"] = [h for h in g.get("hooks", []) if "devctl hook" not in h.get("command", "")]
-    groups[:] = [g for g in groups if g.get("hooks")]
-    groups.append({"hooks": [{"type": "command", "command": cmd, "timeout": 20}]})
-json.dump(d, open(p, "w"), indent=2)
-PY
+      helper claude-hooks add "$settings" "$PREFIX/devctl"
       ok "Claude Code: session hooks (backup: $settings.bak-devctl)"
     fi
   fi
@@ -341,6 +310,7 @@ say ""
 say "  devctl ui            dashboard at http://devctl.local"
 say "  devctl ls            what's running and who owns it"
 say "  devctl help          every command"
+say "  devctl update        move to the latest release"
 say ""
 say "  In a repo, ask your coding agent to ${B}set up devctl for this project${N}."
 say "  Remove it: curl -fsSL https://raw.githubusercontent.com/$REPO/main/install.sh | sh -s -- --uninstall"
