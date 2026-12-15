@@ -4,7 +4,7 @@ set -eu
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
 export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share" XDG_STATE_HOME="$T/home/.local/state"
-mkdir -p "$HOME/.claude" "$HOME/.codex"
+mkdir -p "$HOME/.claude" "$HOME/.codex" "$HOME/.gemini" "$HOME/.kiro"
 pass() { printf '  ok  %s\n' "$*"; }
 
 python3 -m py_compile "$ROOT/bin/devctl"; pass "compiles"
@@ -19,9 +19,13 @@ GIT_CONFIG_GLOBAL="$T/gitconfig" sh "$ROOT/install.sh" --no-daemon --no-gitignor
 [ -f "$HOME/.claude/skills/devctl-setup/SKILL.md" ]; pass "Claude Code skills"
 grep -q 'devctl hook session-start' "$HOME/.claude/settings.json"; pass "Claude Code hooks"
 grep -q 'devctl:start' "$HOME/.codex/AGENTS.md"; pass "Codex instructions"
+grep -q 'mcp_servers.devctl' "$HOME/.codex/config.toml"; pass "Codex MCP server"
+python3 -c "import json,sys;assert json.load(open(sys.argv[1]))['mcpServers']['devctl']['args']==['mcp']" "$HOME/.gemini/settings.json"; pass "Gemini MCP server"
+python3 -c "import json,sys;assert 'devctl' in json.load(open(sys.argv[1]))['mcpServers']" "$HOME/.kiro/settings/mcp.json"; pass "Kiro MCP server"
 sh "$ROOT/install.sh" --no-daemon --no-gitignore --prefix "$HOME/bin" >/dev/null
 [ "$(grep -c 'devctl:start' "$HOME/.codex/AGENTS.md")" = 1 ]; pass "reinstall doesn't duplicate"
 [ "$(grep -c 'devctl hook session-start' "$HOME/.claude/settings.json")" = 1 ]; pass "reinstall doesn't duplicate hooks"
+[ "$(grep -c 'mcp_servers.devctl' "$HOME/.codex/config.toml")" = 1 ]; pass "reinstall doesn't duplicate MCP entries"
 
 # a project: init, service add, config
 R="$HOME/Documents/src/acme/api"   # under the default src_roots
@@ -46,6 +50,20 @@ PY
 pass "agent detection"
 ( cd "$R" && "$HOME/bin/devctl" agent context </dev/null ) | grep -q 'devctl'; pass "agent context"
 
+# MCP: handshake, tools, a call
+printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"0"}}}' \
+  '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+  "{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"tools/call\",\"params\":{\"name\":\"context\",\"arguments\":{\"cwd\":\"$R\"}}}" \
+  | "$HOME/bin/devctl" mcp | python3 -c "
+import json,sys
+r={m['id']:m for m in map(json.loads,sys.stdin)}
+assert r[1]['result']['serverInfo']['name']=='devctl'
+names={t['name'] for t in r[2]['result']['tools']}
+assert {'context','up','exec','env','register','kill'}<=names, names
+c=r[3]['result']; assert not c['isError'] and c['structuredContent']['domain']=='main.api.acme.local', c
+"
+pass "MCP server: handshake, tools, context"
+
 # piped (curl | sh): downloads, here from a local tarball of this checkout
 mkdir -p "$T/pkg/devctl-main"; cp -R "$ROOT/bin" "$ROOT/agents" "$ROOT/examples" "$T/pkg/devctl-main/"
 tar -czf "$T/src.tgz" -C "$T/pkg" devctl-main
@@ -54,6 +72,7 @@ tar -czf "$T/src.tgz" -C "$T/pkg" devctl-main
 
 sh "$ROOT/install.sh" --uninstall --prefix "$HOME/bin" >/dev/null
 [ ! -e "$HOME/bin/devctl" ]
-if grep -q devctl "$HOME/.claude/settings.json" || grep -q devctl:start "$HOME/.codex/AGENTS.md"; then echo "uninstall left traces"; exit 1; fi
+if grep -q devctl "$HOME/.claude/settings.json" || grep -q devctl:start "$HOME/.codex/AGENTS.md" || grep -q devctl "$HOME/.codex/config.toml" \
+   || grep -q devctl "$HOME/.gemini/settings.json" || grep -q devctl "$HOME/.kiro/settings/mcp.json"; then echo "uninstall left traces"; exit 1; fi
 pass "uninstall"
 echo "all smoke tests passed"

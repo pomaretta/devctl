@@ -30,13 +30,14 @@ OrbStack, process monitoring still works.
 The installer:
 - puts `devctl` in `~/.local/bin` and a starter config in `~/.config/devctl/`;
 - adds `.devctl/` to your global gitignore;
-- installs instructions for the coding agents it finds (Claude Code skills and session
-  hooks, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, Kiro steering);
+- for each coding agent it finds (Claude Code, Codex, Gemini CLI, Kiro, Cursor), registers
+  the devctl MCP server and installs instructions (Claude Code also gets skills and session
+  hooks);
 - loads two launchd agents: a watcher that records who starts what, and a leftover check
   every 15 minutes.
 
 Every change is listed at the end. Options: `--version vX.Y.Z`, `--no-agents`,
-`--no-hooks`, `--no-daemon`, `--no-gitignore`, `--prefix DIR`.
+`--no-mcp`, `--no-hooks`, `--no-daemon`, `--no-gitignore`, `--prefix DIR`.
 
 To uninstall (add `--purge` to also remove config and data):
 
@@ -68,7 +69,7 @@ devctl.local                     the dashboard
 - **Traceability.** Every container and Mac process shows its project, workspace, owner,
   launcher and ports. Leftovers whose session ended or whose folder is gone are flagged.
 - **Agent-agnostic.** It works with Claude Code, Codex, Gemini CLI, Kiro, Cursor's agent,
-  aider and others. An agent sets up a project for you, and devctl recognises the things you
+  aider and others, through an MCP server (`devctl mcp`), instructions and session hooks. An agent sets up a project for you, and devctl recognises the things you
   start by hand (`make run fake`, `npm run dev`) without you registering anything.
 - **Invisible to the repo.** Config lives in an untracked `.devctl/` folder (ignored
   globally) or in `~/.config/devctl`. Nothing to commit, nothing for teammates to notice.

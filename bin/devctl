@@ -4608,6 +4608,7 @@ cleanup
   reap [--idle] [--yes]            stop leftovers (dry run without --yes)
 
 integration
+  mcp                              MCP server over stdio: devctl as tools for any coding agent
   hook session-start|session-end   agent session hooks (Claude Code, or any agent with hooks)
   agent context                    what an agent should know here (for agents without hooks)
   notify                           notification when leftovers exist (launchd)
@@ -4691,6 +4692,7 @@ def build_parser():
     x = p("reap", cmd_reap); x.add_argument("--yes", action="store_true")
     x.add_argument("--idle", action="store_true")
     x = p("hook", cmd_hook); x.add_argument("event", choices=["session-start", "session-end"])
+    p("mcp", cmd_mcp)
     x = p("agent", lambda a: cmd_hook(argparse.Namespace(event="session-start", no_stdin=True)))
     x.add_argument("what", choices=["context"], help="print what a coding agent should know in this folder")
     p("notify", cmd_notify)
@@ -4739,6 +4741,274 @@ def build_parser():
     x.add_argument("--no-history", action="store_true")
     x.add_argument("--history", type=int, default=0)
     return ap
+
+
+# ---------------------------------------------------------------------------- MCP server
+# `devctl mcp`: a Model Context Protocol server over stdio (newline-delimited JSON-RPC),
+# so any MCP-capable coding agent can use devctl as tools. Every tool runs the devctl CLI
+# in a subprocess: the protocol stream never sees stray output, and a tool behaves exactly
+# like the command a person would type.
+
+MCP_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"]
+MCP_INSTRUCTIONS = """devctl manages this machine's local dev services. Every service gets a domain that \
+names its owner (<service>.<workspace>.<project>.<owner>.local) instead of an anonymous localhost port, \
+and everything running is attributed to a project.
+- Start of a task in a repo: call `context` (or `agent_context`) with cwd set to the folder you work in.
+- Don't start databases, emulators or dev servers directly on localhost: use `up` then `env`, and `exec` \
+with detach=true (and a name and description) for servers. They answer on the workspace's domain.
+- Describe what you start or identify (`note`). For things the user starts by hand, add a rule (`register`).
+- Setting up a project: `init`, then `service_add` / `register`; check with `namespace`. Review rules \
+devctl wrote automatically with `review`.
+- `stop`, `kill` and `down` only for what you started, or with the user's explicit OK."""
+
+_CWD = {"cwd": {"type": "string", "description": "Folder to run in: the repo, worktree or folder you are working "
+                "in (absolute path). Defaults to the server's working directory."}}
+
+
+def _opt(argv, flag, v):
+    if v not in (None, "", False):
+        argv += [flag] if v is True else [flag, str(v)]
+    return argv
+
+
+def _exec_argv(a):
+    cmd = a.get("command") or []
+    if isinstance(cmd, str):
+        cmd = shlex.split(cmd)
+    argv = ["exec"]
+    _opt(argv, "-d", bool(a.get("detach")))
+    for k, f in (("name", "--name"), ("description", "--desc"), ("image", "--image")):
+        _opt(argv, f, a.get(k))
+    return argv + ["--"] + [str(x) for x in cmd]
+
+
+def _service_argv(a):
+    argv = ["service", "add", a["name"]]
+    for k, f in (("image", "--image"), ("scope", "--scope"), ("external", "--external"),
+                 ("command", "--command"), ("description", "--desc"), ("to", "--to")):
+        _opt(argv, f, a.get(k))
+    for pt in a.get("ports") or []:
+        argv += ["--port", str(pt)]
+    for k, v in (a.get("env") or {}).items():
+        argv += ["--env", f"{k}={v}"]
+    for v in a.get("volumes") or []:
+        argv += ["--volume", v]
+    for k in ("persistent", "localhost"):
+        if a.get(k) is not None:
+            argv.append(f"--{k}" if a[k] else f"--no-{k}")
+    return argv
+
+
+def _register_argv(a):
+    argv = ["register", str(a["target"])] + ([a["name"]] if a.get("name") else [])
+    for k, f in (("launcher", "--launcher"), ("match", "--match"), ("description", "--desc"),
+                 ("project", "--project")):
+        _opt(argv, f, a.get(k))
+    _opt(argv, "--localhost", bool(a.get("localhost")))
+    _opt(argv, "--anywhere", bool(a.get("anywhere")))
+    return argv
+
+
+S_ = lambda **kw: {"type": "string", **kw}
+B_ = lambda d: {"type": "boolean", "description": d}
+# name: (title, description, properties, required, argv builder, kind, timeout)
+# kind: read | write | destructive
+MCP_TOOLS = {
+    "context": ("Where am I", "The current workspace: project, owner, domain, profile, configured services, "
+                "endpoints and env. Call it first in a repo.", {}, [], lambda a: ["context", "--json"], "read", 30),
+    "agent_context": ("What to know here", "Short briefing for a coding agent in this folder: project, setup "
+                      "state, what other sessions left running.", {}, [], lambda a: ["agent", "context"], "read", 30),
+    "list": ("Everything running", "Every dev resource on the machine (workspace pods, shared services, compose "
+             "stacks, containers, Mac processes) with owner, status (active/idle/orphan/unknown), domain, ports "
+             "and why.", {"project": S_(description="Only this project"),
+                          "all": B_("Include idle and unrelated things"),
+                          "orphans": B_("Only leftovers and things without an owner")}, [],
+             lambda a: _opt(_opt(_opt(["ls", "--json"], "--project", a.get("project")), "--all", bool(a.get("all"))),
+                            "--orphans", bool(a.get("orphans"))), "read", 60),
+    "processes": ("Mac processes", "Project processes running on the Mac itself (not in containers): owner, "
+                  "ports, entry file, memory, who started them.",
+                  {"project": S_(description="Only this project"), "all": B_("Include everything devctl sees")}, [],
+                  lambda a: _opt(_opt(["ps", "--json"], "--project", a.get("project")), "--all", bool(a.get("all"))),
+                  "read", 60),
+    "ports": ("Who listens where", "Which process or container listens on which port (Mac and containers).",
+              {"port": {"type": "integer", "description": "Only this port"}, "all": B_("Every listener, not only dev ones")},
+              [], lambda a: _opt(_opt(["ports", "--json"] + ([str(a["port"])] if a.get("port") else []), "--all",
+                                      bool(a.get("all"))), "", None), "read", 60),
+    "trace": ("Trace a process or port", "Who is this: command, entry file, folder, git branch, ports, open "
+              "project files, parents, children, which session started it. A port held by a container resolves "
+              "to the container.", {"target": S_(description="PID or :PORT, e.g. 4242 or :3000")}, ["target"],
+              lambda a: ["trace", str(a["target"]), "--json"], "read", 60),
+    "namespace": ("Namespace check", "Which project resources answer on their owner-named domain and which only "
+                  "on localhost (a misconfiguration), each with the fix.",
+                  {"project": S_(description="Only this project"), "all": B_("Include allowed localhost use")}, [],
+                  lambda a: _opt(_opt(["namespace", "--json"], "--project", a.get("project")), "--all",
+                                 bool(a.get("all"))), "read", 60),
+    "review": ("Rules to review", "Process rules devctl registered automatically when the user ran something, "
+               "waiting for a real name, description and decision (localhost or namespace).",
+               {"project": S_(description="Only this project")}, [],
+               lambda a: _opt(["review", "--json"], "--project", a.get("project")), "read", 30),
+    "review_done": ("Mark a rule reviewed", "Mark an automatically registered rule as reviewed, after renaming "
+                    "or describing it.", {"project": S_(), "name": S_(description="Rule name")}, ["project", "name"],
+                    lambda a: ["review", "--done", a["project"], a["name"]], "write", 30),
+    "report": ("Machine report", "Snapshot for reporting: resources with memory/CPU, projects, domains, drift, "
+               "disk. Read-only.", {}, [], lambda a: ["report", "--json", "--no-history"], "read", 120),
+    "config": ("Configuration", "The configuration in effect here (show) or which files and folders it comes "
+               "from (path).", {"what": S_(enum=["show", "path"], description="Default: show")}, [],
+               lambda a: ["config", a.get("what") or "show", "--json"], "read", 30),
+    "env": ("Service endpoints", "The env the app gets in this workspace: DEVCTL_<SVC>=host:port plus the "
+            "project's own variables (DATABASE_URL…).", {}, [], lambda a: ["env", "--json"], "read", 30),
+    "logs": ("Logs", "Recent logs of a service or a background run (exec detach).",
+             {"name": S_(description="Service or run name"), "tail": {"type": "integer", "description": "Lines, default 200"}},
+             ["name"], lambda a: ["logs", a["name"], "--tail", str(a.get("tail") or 200)], "read", 30),
+    "up": ("Start services", "Create or update this workspace's pod and its services (and the project's "
+           "shared ones).", {"profile": S_(description="Profile to use (set of services)")}, [],
+           lambda a: _opt(["up"], "--profile", a.get("profile")), "write", 300),
+    "exec": ("Run in the workspace", "Run a command inside the workspace's network namespace with the service "
+             "env. detach=true runs a server in the background at <workspace>.<project>.<owner>.local:<port>; "
+             "give it a name and a description.",
+             {"command": {"type": "array", "items": {"type": "string"}, "description": "Command and arguments"},
+              "detach": B_("Run in the background (servers)"), "name": S_(description="Name for a background run"),
+              "description": S_(description="What it is for (shown everywhere)"),
+              "image": S_(description="Container image to run in (default: the project's exec_image)"),
+              "timeout": {"type": "integer", "description": "Seconds to wait when not detached (default 120)"}},
+             ["command"], _exec_argv, "write", 120),
+    "note": ("Describe something", "Record what a process, port or container is for, so people and agents "
+             "can identify it later. Empty text removes the note.",
+             {"target": S_(description="PID, :PORT or resource id"), "text": S_()}, ["target", "text"],
+             lambda a: ["note", str(a["target"])] + (a["text"].split() if a.get("text") else ["--clear"]), "write", 30),
+    "register": ("Remember something run by hand", "Add a process rule so devctl recognises something the user "
+                 "starts by hand every time (whatever its PID): by what launches it (launcher, e.g. 'make run') "
+                 "or a regex on its command line / container name (match).",
+                 {"target": S_(description="PID, :PORT, container or compose name that is running now"),
+                  "name": S_(description="Rule name"), "launcher": S_(description="Regex on what starts it"),
+                  "match": S_(description="Regex on its command line, or container/compose name"),
+                  "description": S_(), "localhost": B_("It may stay on localhost"),
+                  "anywhere": B_("Match outside the project's folders too"), "project": S_()},
+                 ["target"], _register_argv, "write", 60),
+    "init": ("Set up devctl here", "Create <repo>/.devctl/project.toml (untracked, shared by all worktrees).",
+             {}, [], lambda a: ["init"], "write", 60),
+    "service_add": ("Add a service", "Add or update a service in this project's config.",
+                    {"name": S_(), "image": S_(), "ports": {"type": "array", "items": {"type": "integer"}},
+                     "scope": S_(enum=["worktree", "project", "global"], description="Default: worktree"),
+                     "env": {"type": "object", "additionalProperties": {"type": "string"}},
+                     "volumes": {"type": "array", "items": {"type": "string"}}, "command": S_(),
+                     "external": S_(description="HOST:PORT of a service devctl doesn't run"),
+                     "persistent": B_("Keep its data across down/up"), "localhost": B_("Also forward to localhost"),
+                     "description": S_(), "to": S_(enum=["project", "worktree", "global", "central"])},
+                    ["name"], _service_argv, "write", 60),
+    "down": ("Stop this workspace", "Remove this workspace's pod and its private services (shared services "
+             "stay). Only with the user's OK unless you started them.", {}, [], lambda a: ["down"], "destructive", 120),
+    "stop": ("Stop resources", "Stop containers, pods or services by id. Only what you started, or with the "
+             "user's explicit OK.", {"ids": {"type": "array", "items": {"type": "string"}}}, ["ids"],
+             lambda a: ["stop"] + [str(x) for x in a["ids"]], "destructive", 120),
+    "kill": ("Kill processes", "SIGTERM processes (children first with tree), SIGKILL after 5 s with force. "
+             "Only what you started, or with the user's explicit OK.",
+             {"targets": {"type": "array", "items": {"type": "string"}, "description": "PIDs or :PORTs"},
+              "tree": B_("Its children too"), "force": B_("SIGKILL if it doesn't exit")}, ["targets"],
+             lambda a: _opt(_opt(["kill"] + [str(x) for x in a["targets"]], "--tree", bool(a.get("tree"))),
+                            "--force", bool(a.get("force"))), "destructive", 60),
+}
+
+
+def mcp_tool_list() -> list[dict]:
+    res = []
+    for name, (title, desc, props, req, _b, kind, _t) in MCP_TOOLS.items():
+        p = dict(props)
+        if name not in ("report", "list", "processes", "ports", "trace", "kill", "note", "review", "review_done"):
+            p.update(_CWD)
+        res.append({"name": name, "title": title, "description": desc,
+                    "inputSchema": {"type": "object", "properties": p, "required": req},
+                    "annotations": {"title": title, "readOnlyHint": kind == "read",
+                                    "destructiveHint": kind == "destructive",
+                                    "idempotentHint": kind == "read", "openWorldHint": False}})
+    return res
+
+
+def mcp_call(name: str, args: dict) -> dict:
+    if name not in MCP_TOOLS:
+        raise KeyError(name)
+    _t, _d, props, req, build, _k, timeout = MCP_TOOLS[name]
+    missing = [r for r in req if args.get(r) in (None, "", [])]
+    if missing:
+        return {"content": [{"type": "text", "text": f"missing: {', '.join(missing)}"}], "isError": True}
+    argv = [x for x in build(args) if x != ""]
+    cwd = os.path.expanduser(args.get("cwd") or os.getcwd())
+    if not os.path.isdir(cwd):
+        return {"content": [{"type": "text", "text": f"no such folder: {cwd}"}], "isError": True}
+    if name == "exec" and not args.get("detach"):
+        timeout = int(args.get("timeout") or 120)
+    env = {**os.environ, "NO_COLOR": "1", "DEVCTL_VIA": "mcp"}
+    try:
+        p = subprocess.run([sys.executable, str(Path(__file__).resolve()), *argv], cwd=cwd, env=env,
+                           stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=timeout)
+    except subprocess.TimeoutExpired as e:
+        txt = (e.stdout or "") if isinstance(e.stdout, str) else ""
+        return {"content": [{"type": "text", "text": f"timed out after {timeout}s (use detach for servers)\n{txt}"}],
+                "isError": True}
+    text = (p.stdout or "").strip()
+    err = (p.stderr or "").strip()
+    out = {"content": [{"type": "text", "text": (text + ("\n" + err if err else "")).strip() or "done"}],
+           "isError": p.returncode != 0}
+    if text[:1] in "[{":
+        try:
+            data = json.loads(text)
+            out["structuredContent"] = data if isinstance(data, dict) else {"items": data}
+        except json.JSONDecodeError:
+            pass
+    return out
+
+
+def cmd_mcp(a):
+    """serve MCP over stdio until stdin closes."""
+    def send(msg):
+        sys.stdout.write(json.dumps(msg, separators=(",", ":")) + "\n")
+        sys.stdout.flush()
+
+    def handle(m):
+        mid, method, params = m.get("id"), m.get("method"), m.get("params") or {}
+        if method is None:                       # a response to us: we send no requests
+            return None
+        if mid is None:                          # notifications (initialized, cancelled…)
+            return None
+        try:
+            if method == "initialize":
+                want = params.get("protocolVersion")
+                res = {"protocolVersion": want if want in MCP_VERSIONS else MCP_VERSIONS[0],
+                       "capabilities": {"tools": {"listChanged": False}},
+                       "serverInfo": {"name": "devctl", "title": "devctl", "version": VERSION},
+                       "instructions": MCP_INSTRUCTIONS}
+            elif method == "ping":
+                res = {}
+            elif method == "tools/list":
+                res = {"tools": mcp_tool_list()}
+            elif method == "tools/call":
+                try:
+                    res = mcp_call(params.get("name", ""), params.get("arguments") or {})
+                except KeyError:
+                    return {"jsonrpc": "2.0", "id": mid,
+                            "error": {"code": -32602, "message": f"unknown tool: {params.get('name')}"}}
+            elif method in ("resources/list", "prompts/list"):
+                res = {method.split("/")[0]: []}
+            else:
+                return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32601, "message": f"no method {method}"}}
+            return {"jsonrpc": "2.0", "id": mid, "result": res}
+        except Exception as e:                   # never die on one bad call
+            return {"jsonrpc": "2.0", "id": mid, "error": {"code": -32603, "message": str(e)}}
+
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            msg = json.loads(line)
+        except json.JSONDecodeError:
+            send({"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": "parse error"}})
+            continue
+        for m in (msg if isinstance(msg, list) else [msg]):
+            r = handle(m) if isinstance(m, dict) else None
+            if r:
+                send(r)
+
 
 
 def main():

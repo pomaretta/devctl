@@ -1,6 +1,6 @@
 # Coding agents
 
-devctl works with any coding agent. Agents use it in three ways.
+devctl works with any coding agent. Agents use it in four ways.
 
 ## 1. Recognising agent sessions
 
@@ -32,7 +32,36 @@ session_env = "MY_AGENT_SESSION" # optional
 devctl records who created each project, for example `codex:1a2b3c4d`, or `user` for you.
 Set `DEVCTL_AUTHOR` to override it.
 
-## 2. Instructions
+## 2. MCP server
+
+`devctl mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over
+stdio. Any MCP-capable agent can use devctl as tools, with structured results, instead of
+running the CLI and parsing its output.
+
+| tools | |
+|---|---|
+| `context`, `agent_context`, `env`, `config` | where am I: project, workspace, domain, services, endpoints |
+| `list`, `processes`, `ports`, `trace`, `namespace`, `report` | what is running, who owns it, what is misconfigured |
+| `up`, `exec`, `logs` | start services and run commands or servers in the workspace |
+| `init`, `service_add`, `register`, `note`, `review`, `review_done` | set up a project, describe things, curate rules |
+| `down`, `stop`, `kill` | marked destructive: clients ask before running them |
+
+Every tool takes a `cwd`, the folder the agent works in, and runs the same code as the CLI.
+
+The installer registers the server with every agent it finds:
+
+| agent | where |
+|---|---|
+| Claude Code | `claude mcp add --scope user devctl -- ~/.local/bin/devctl mcp` |
+| Codex | `[mcp_servers.devctl]` in `~/.codex/config.toml` |
+| Gemini CLI | `mcpServers.devctl` in `~/.gemini/settings.json` |
+| Kiro | `mcpServers.devctl` in `~/.kiro/settings/mcp.json` |
+| Cursor | `mcpServers.devctl` in `~/.cursor/mcp.json` |
+
+For any other agent, add a stdio server with command `~/.local/bin/devctl` and arguments
+`["mcp"]`. Skip the registration with `--no-mcp`.
+
+## 3. Instructions
 
 [`agents/AGENTS.md`](../agents/AGENTS.md) tells an agent how to use devctl: start
 services through it instead of on localhost, set up projects, and review automatically
@@ -46,7 +75,7 @@ written rules. The installer puts it where each agent it finds reads it:
 | Kiro | `~/.kiro/steering/devctl.md` |
 | others | `~/.local/share/devctl/agents/AGENTS.md`: point the agent at it, or add it to a repo's agent instructions |
 
-## 3. Session context
+## 4. Session context
 
 `devctl agent context` prints what an agent should know in the current folder: the
 project, workspace, domain, services, and what other sessions left running. Agents with

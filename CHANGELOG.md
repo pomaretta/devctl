@@ -39,6 +39,9 @@ The first release will be **0.1.0**. What it contains so far:
 ### Agents
 - Agent-agnostic session detection: Claude Code, Codex, Gemini CLI, Kiro, Cursor's agent,
   opencode, aider, goose and amp, plus `DEVCTL_AGENT_*` for any other agent.
+- `devctl mcp`: an MCP server over stdio with 22 tools (context, list, trace, up, exec, env,
+  register, note, namespace, review…; stop, kill and down marked destructive), registered by
+  the installer with Claude Code, Codex, Gemini CLI, Kiro and Cursor.
 - `devctl agent context`; session hooks (`devctl hook session-start|session-end`).
 - Skills `devctl` and `devctl-setup` (set up a project from what it needs), and generic
   `AGENTS.md` instructions.

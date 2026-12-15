@@ -10,6 +10,10 @@ of `docker run -p`, `docker compose up` or starting servers on the host. That wa
 every resource is isolated per worktree, shared deliberately, and traceable to the
 project that owns it.
 
+When the devctl MCP server is connected (tools `mcp__devctl__context`, `up`, `exec`, `env`,
+`register`, `note`…), prefer those tools: pass the folder you work in as `cwd`, and you get
+structured results. The CLI commands below do the same thing.
+
 ## Model
 
 - **Workspace** = any folder that runs things: a git worktree, the main checkout,

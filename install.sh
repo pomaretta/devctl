@@ -11,6 +11,7 @@
 #   --prefix DIR      where the devctl command goes (default: ~/.local/bin)
 #   --no-agents       don't install agent instructions / skills / hooks
 #   --no-hooks        install agent instructions but no session hooks
+#   --no-mcp          don't register the devctl MCP server with your agents
 #   --no-daemon       don't load the background watcher (launchd)
 #   --no-gitignore    don't add .devctl/ to your global gitignore
 #   --uninstall [--purge]
@@ -22,13 +23,14 @@ set -eu
 REPO="${DEVCTL_REPO:-pomaretta/devctl}"
 REF="main"
 PREFIX="${HOME}/.local/bin"
-AGENTS=1 HOOKS=1 DAEMON=1 GITIGNORE=1 UNINSTALL=0 PURGE=0
+AGENTS=1 HOOKS=1 MCP=1 DAEMON=1 GITIGNORE=1 UNINSTALL=0 PURGE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
     --version|--ref) REF="$2"; shift 2 ;;
     --prefix) PREFIX="$2"; shift 2 ;;
-    --no-agents) AGENTS=0; HOOKS=0; shift ;;
+    --no-agents) AGENTS=0; HOOKS=0; MCP=0; shift ;;
+    --no-mcp) MCP=0; shift ;;
     --no-hooks) HOOKS=0; shift ;;
     --no-daemon) DAEMON=0; shift ;;
     --no-gitignore) GITIGNORE=0; shift ;;
@@ -97,6 +99,52 @@ if s2 != s:
 PY
 }
 
+mcp_json() {   # mcp_json FILE add|remove [COMMAND]: the devctl entry under "mcpServers"
+  python3 - "$@" <<'PY'
+import json, os, sys
+p, op = sys.argv[1], sys.argv[2]
+if op == "remove" and not os.path.exists(p):
+    sys.exit(0)
+try:
+    d = json.load(open(p)) if os.path.exists(p) and os.path.getsize(p) else {}
+except json.JSONDecodeError:
+    print(f"  ! {p} is not valid JSON: left alone", file=sys.stderr); sys.exit(0)
+srv = d.setdefault("mcpServers", {})
+if op == "add":
+    srv["devctl"] = {"command": sys.argv[3], "args": ["mcp"]}
+else:
+    srv.pop("devctl", None)
+    if not srv:
+        d.pop("mcpServers", None)
+os.makedirs(os.path.dirname(p), exist_ok=True)
+json.dump(d, open(p, "w"), indent=2)
+PY
+}
+
+mcp_codex() {   # mcp_codex add|remove [COMMAND]: a marked block in ~/.codex/config.toml
+  f="$HOME/.codex/config.toml"
+  [ "$1" = add ] || [ -f "$f" ] || return 0
+  touch "$f"
+  python3 - "$f" "$@" <<'PY'
+import re, sys
+p, op = sys.argv[1], sys.argv[2]
+s = open(p).read()
+s = re.sub(r"\n?# devctl:start\n.*?# devctl:end\n?", "\n", s, flags=re.S).strip()
+if op == "add":
+    s = (s + "\n\n" if s else "") + f'# devctl:start\n[mcp_servers.devctl]\ncommand = "{sys.argv[3]}"\nargs = ["mcp"]\n# devctl:end'
+open(p, "w").write(s + "\n" if s else "")
+PY
+}
+
+mcp_claude() {   # mcp_claude add|remove [COMMAND]: user-scope server in Claude Code
+  if command -v claude >/dev/null 2>&1; then
+    claude mcp remove --scope user devctl >/dev/null 2>&1 || true
+    [ "$1" = add ] && claude mcp add --scope user devctl -- "$2" mcp >/dev/null 2>&1 && return 0
+    [ "$1" = add ] || return 0
+  fi
+  mcp_json "$HOME/.claude.json" "$@"
+}
+
 if [ "$UNINSTALL" = 1 ]; then
   banner
   step "Removing devctl"
@@ -110,6 +158,9 @@ if [ "$UNINSTALL" = 1 ]; then
   rm -f "$PREFIX/devctl" && ok "removed $PREFIX/devctl"
   rm -rf "$HOME/.claude/skills/devctl" "$HOME/.claude/skills/devctl-setup"
   unhook_claude && ok "Claude Code skills and hooks removed"
+  mcp_claude remove; mcp_codex remove
+  for f in "$HOME/.gemini/settings.json" "$HOME/.kiro/settings/mcp.json" "$HOME/.cursor/mcp.json"; do mcp_json "$f" remove; done
+  ok "MCP server unregistered (Claude Code, Codex, Gemini, Kiro, Cursor)"
   strip_block "$HOME/.codex/AGENTS.md"
   strip_block "$HOME/.gemini/GEMINI.md"
   rm -f "$HOME/.kiro/steering/devctl.md"
@@ -240,8 +291,17 @@ PY
     { printf -- '---\ninclusion: always\n---\n\n'; cat "$SHARE/agents/AGENTS.md"; } > "$HOME/.kiro/steering/devctl.md"
     ok "Kiro: ~/.kiro/steering/devctl.md"
   fi
+  if [ "$MCP" = 1 ]; then
+    reg=""
+    [ -d "$HOME/.claude" ] && { mcp_claude add "$PREFIX/devctl"; reg="$reg Claude-Code"; }
+    [ -d "$HOME/.codex" ] && { mcp_codex add "$PREFIX/devctl"; reg="$reg Codex"; }
+    [ -d "$HOME/.gemini" ] && { mcp_json "$HOME/.gemini/settings.json" add "$PREFIX/devctl"; reg="$reg Gemini"; }
+    [ -d "$HOME/.kiro" ] && { mcp_json "$HOME/.kiro/settings/mcp.json" add "$PREFIX/devctl"; reg="$reg Kiro"; }
+    [ -d "$HOME/.cursor" ] && { found=1; mcp_json "$HOME/.cursor/mcp.json" add "$PREFIX/devctl"; reg="$reg Cursor"; }
+    [ -n "$reg" ] && ok "MCP server \`devctl mcp\` registered:$(printf '%s' "$reg" | sed 's/ /, /g; s/^, / /; s/-/ /g')"
+  fi
   [ "$found" = 1 ] || warn "no known agent found"
-  say "  ${D}any other agent: point it at $SHARE/agents/AGENTS.md, or have it run \`devctl agent context\`${N}"
+  say "  ${D}any other agent: add the MCP server \`$PREFIX/devctl mcp\`, or point it at $SHARE/agents/AGENTS.md${N}"
 fi
 
 # ---------------------------------------------------------------- launchd

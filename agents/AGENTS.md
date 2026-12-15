@@ -4,6 +4,10 @@ This machine runs **devctl** to keep local dev resources traceable. Every servic
 domain that names its owner (`<service>.<workspace>.<project>.<owner>.local`) instead of an
 anonymous `localhost:PORT`, and everything running belongs to a project.
 
+If your client has the **devctl MCP server** (tools like `context`, `up`, `exec`, `env`,
+`register`), prefer those tools over the CLI: they take the folder as `cwd` and return
+structured results. The commands below are the CLI equivalents.
+
 **At the start of a task in a repo**, run `devctl agent context`. It tells you the project,
 workspace, domain, configured services, and anything left running.
 
