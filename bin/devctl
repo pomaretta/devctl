@@ -1676,7 +1676,7 @@ TOOL_PATTERNS = [  # editor / agent helpers that live in project folders but are
     r"language-?server", r"tsserver", r"typingsInstaller", r"pyright", r"pylance", r"gopls",
     r"rust-analyzer", r"eslint(Server|_d)", r"prettierd", r"jdtls", r"sourcekit-lsp",
     r"Code Helper", r"Cursor Helper", r"\.vscode", r"\.cursor", r"copilot", r"/\.claude/", r"/\.codex/", r"/\.kiro/", r"/\.gemini/",
-    r"mcp[-_]?server", r"\bmcp\b", r"claude-agent", r"git(-| )(credential|fsmonitor)",
+    r"mcp[-_]?server", r"\bmcp\b", r"[/@]mcp[\w.-]*/", r"[/@][\w.-]+-mcp[/@ ]", r"claude-agent", r"git(-| )(credential|fsmonitor)",
 ]
 
 
@@ -3876,19 +3876,20 @@ border-bottom:2px solid transparent;white-space:nowrap;display:flex;gap:7px;alig
 .meter i{display:block;height:100%;background:var(--ok)}.meter.mid i{background:var(--idle)}.meter.low i{background:var(--bad)}
 .pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;margin-top:12px}
 .ns{font-size:13.5px}.ns .row{display:flex;align-items:center;gap:8px;padding:5px 0;flex-wrap:wrap}
-.ns .row.l1{padding-left:18px}.ns .row.l2{padding-left:36px}
+.ns .row>*{min-width:0}.ns .row.l1{padding-left:18px}.ns .row.l2{padding-left:36px}
 .ns .tw{color:var(--faint);font-family:ui-monospace,monospace}
-.out{border:1px solid color-mix(in srgb,var(--unk) 35%,var(--line));border-radius:10px;padding:10px 12px;margin-top:8px;background:color-mix(in srgb,var(--unk) 5%,var(--card))}
+.out{border:1px solid color-mix(in srgb,var(--unk) 35%,var(--line));border-radius:10px;padding:2px 10px;margin-top:8px;background:color-mix(in srgb,var(--unk) 5%,var(--card));container-type:inline-size;min-width:0}
 .out.ok{border-color:var(--line);background:var(--bg)}
-.fix{font-size:12.5px;color:var(--mut);margin-top:6px;overflow-wrap:anywhere}.fix code{font-size:12px}
 .chip.agent{border-color:color-mix(in srgb,var(--acc) 40%,var(--line))}.chip.user{border-color:color-mix(in srgb,var(--idle) 45%,var(--line))}
 .toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 
-main{padding:24px 28px 60px;max-width:1900px;margin:0 auto;display:grid;gap:20px}
+main{padding:24px 28px 60px;max-width:1680px;margin:0 auto;display:grid;gap:20px}main>*{min-width:0}
 .lead{color:var(--mut);margin:-6px 0 0;max-width:820px}
 
 /* kpis */
-.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
 .kpi .v{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
 .kpi .l{color:var(--mut);font-size:12.5px}.kpi.bad .v{color:var(--bad)}.kpi.unk .v{color:var(--unk)}
@@ -3898,15 +3899,12 @@ main{padding:24px 28px 60px;max-width:1900px;margin:0 auto;display:grid;gap:20px
 border:1px solid color-mix(in srgb,var(--bad) 40%,var(--line));border-radius:var(--r);padding:12px 16px}
 
 /* overview: projects + side column; side goes first on narrow screens */
-.ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(360px,440px);gap:20px;align-items:start}
+.ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:20px;align-items:start}
 .ov-side{display:grid;gap:20px;position:sticky;top:118px}
 @media (max-width:1300px){.ov{grid-template-columns:1fr}.ov-side{order:-1;position:static}}
-.mini{padding:10px 0;border-top:1px solid var(--line)}.mini:first-of-type{border-top:0}
-.mini-h{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.mini .nm{font-weight:600}
-.mini .kind{color:var(--faint);font-size:12px}.mini-m{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:13px}
-.mini .why{color:var(--mut);font-size:12.5px;margin-top:2px}
 /* cards */
-.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:20px;align-items:start}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:18px;align-items:start}
+.cols>*,.ov>*,.pgrid>*{min-width:0}
 .card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
 .card.warn{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
 .card-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
@@ -3919,41 +3917,70 @@ font-size:12px;color:var(--fg);margin:2px 4px 2px 0;white-space:nowrap}
 .sc-worktree{color:var(--wt)}.sc-project{color:var(--pr)}.sc-global{color:var(--gl)}.sc-external{color:var(--mut)}
 
 .svc{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
-.svc:first-of-type{border-top:0}.svc .nm{font-weight:600;min-width:90px}
+.svc:first-of-type{border-top:0}.svc .nm{font-weight:600;min-width:90px}.svc>a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
-.wt{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--bg)}
+.wt{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--bg);min-width:0}.wt a,.wt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .wt .top{display:flex;align-items:center;gap:8px}.wt b{font-weight:600}
 .wt .meta{margin-top:6px;display:flex;flex-wrap:wrap}
 
-/* resource lists: a table on wide screens, stacked cards on narrow ones */
-.list{background:var(--card);border:1px solid var(--line);border-radius:var(--r);overflow:visible}
-.list.flat{border:0;background:none}
-.item{display:grid;grid-template-columns:104px minmax(200px,2.2fr) minmax(130px,1.2fr) minmax(150px,1.5fr) 96px 52px minmax(150px,1.8fr) 132px;
-gap:12px;align-items:center;padding:11px 16px;border-top:1px solid var(--line)}
-.item:first-child{border-top:0}.item.head{color:var(--faint);font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;padding:9px 16px}
-.item .nm{font-weight:600;overflow-wrap:anywhere}.item .sub{color:var(--mut);overflow-wrap:anywhere;font-size:12px}
-.item .kind{font-weight:400;color:var(--faint);font-size:12px;margin-left:6px}
-.item .why{color:var(--mut);font-size:13px}
-.desc{font-size:13px;color:var(--fg);font-style:italic;margin-top:2px;overflow-wrap:anywhere}
+/* resource rows: one line per text, long values truncated (paths in the middle);
+   the full values are in the detail drawer. Columns collapse with the container width. */
+.rows{background:var(--card);border:1px solid var(--line);border-radius:var(--r);container-type:inline-size;min-width:0}
+.rows.flat{border:0;background:none;border-radius:0}
+.r{display:grid;grid-template-columns:10px minmax(0,1fr) minmax(0,230px) 104px 44px minmax(96px,auto);gap:16px;align-items:center;
+padding:10px 16px;border-top:1px solid var(--line);cursor:pointer;min-width:0}
+.rows.flat .r{padding:9px 4px}.r:first-child{border-top:0}
+.r:hover{background:color-mix(in srgb,var(--acc) 5%,transparent)}.r.sel{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.r.head{cursor:default;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:8px;padding-bottom:8px}
+.r.head:hover{background:none}
+.r-main{min-width:0;display:grid;gap:1px}
+.r-top{display:flex;align-items:center;gap:8px;min-width:0}
+.r-top .nm{font-weight:600;flex:0 0 auto;max-width:65%}.r-top .kind{color:var(--faint);font-size:12px;white-space:nowrap;flex:none}
+.r-top .chip{flex:0 1 auto;margin:0}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.r-sub{color:var(--mut);font-size:12px}.r-desc{font-size:12.5px;font-style:italic}
+.r-why{color:var(--mut);font-size:12.5px}
+.s-orphan{color:var(--bad)}.s-unknown{color:var(--unk)}.s-idle{color:var(--idle)}
+.r-where{font-size:13px}.r-num{font-size:13px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.r-act{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.chev{color:var(--faint);font-size:18px;line-height:1;width:10px;text-align:center}
+.r-meta{display:none}
+/* paths: cut at the start, so the end (file, folder) stays visible */
+.rtl{direction:rtl;text-align:left}
+.fix{font-size:12.5px;color:var(--mut);overflow-wrap:anywhere}.fix code{font-size:12px}
+@container (max-width:900px){
+  .r{grid-template-columns:10px minmax(0,1fr) minmax(0,180px) minmax(90px,auto);gap:14px}
+  .r-num,.r.head{display:none}
+  .r-meta{display:flex;gap:2px 12px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;min-width:0}.r-meta .m-where{display:none}
+}
+@container (max-width:600px){
+  .r{grid-template-columns:10px minmax(0,1fr) auto;gap:12px}
+  .r-where,.r-num,.r.head{display:none}.r-meta .m-where{display:inline}
+  .r-meta{display:flex;gap:2px 12px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;min-width:0}
+  .r-meta>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+}
+.chip.path{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
 button.b.icon{padding:4px 8px}
 .frm{display:grid;gap:12px;margin-top:14px}.frm label{display:grid;gap:5px;font-weight:500}
 .frm input,.frm select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
-.frm p{margin:0;font-size:13px}.item .lbl{display:none}
-.item .members{grid-column:2 / -1;margin-top:-4px}
-.c-act{display:flex;gap:6px;justify-content:flex-end;flex-wrap:wrap}
+.frm p{margin:0;font-size:13px}
 .empty{padding:28px;text-align:center;color:var(--mut)}
 .st{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap}
+@media (max-width:1100px){.bar{padding:12px 16px}nav{padding:0 10px}main{padding:16px 14px 48px}}
 
-@media (max-width:1100px){
-  .bar{padding:12px 16px}nav{padding:0 10px}main{padding:16px 14px 48px}
-  .item{display:flex;flex-wrap:wrap;gap:6px 16px;padding:14px 16px}
-  .item.head{display:none}
-  .item .c-name{flex:1 1 60%;order:0}.item .c-act{order:1;flex:0 0 auto}
-  .item .c-st{order:2;flex-basis:100%}
-  .item .c-own,.item .c-where,.item .c-use,.item .c-age{order:3}
-  .item .c-why{order:4;flex-basis:100%}.item .members{order:5;flex-basis:100%;margin:0}
-  .item .lbl{display:inline;color:var(--faint);font-size:11.5px;margin-right:5px;text-transform:uppercase;letter-spacing:.04em}
-}
+/* detail drawer */
+#drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:var(--card);border-left:1px solid var(--line);
+box-shadow:-16px 0 48px rgba(10,12,18,.14);transform:translateX(102%);transition:transform .18s ease;z-index:40;
+display:flex;flex-direction:column}
+#drawer.on{transform:none}
+#drawer .dh{padding:18px 20px 14px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+#drawer .dh h2{overflow-wrap:anywhere;font-size:17px}
+#drawer .db{padding:16px 20px;overflow:auto;flex:1}
+#drawer .da{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.kv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px 14px;margin:0;font-size:13.5px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.kv code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}
+@media (max-width:520px){.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:8px}}
 
 /* buttons + tooltips */
 button.b{font:inherit;font-size:12.5px;padding:4px 11px;border-radius:7px;border:1px solid var(--line);
@@ -3998,7 +4025,7 @@ border-radius:9px;white-space:pre-wrap;font:12.5px/1.45 var(--mono);display:none
   <nav id="tabs"></nav>
 </header>
 <main id="main"><div class="empty">loading…</div></main>
-<dialog id="dlg"><div id="dlg-body"></div></dialog><div id="toast"></div>
+<aside id="drawer" aria-label="details"></aside><dialog id="dlg"><div id="dlg-body"></div></dialog><div id="toast"></div>
 <script>
 const TOKEN="__TOKEN__";
 let S=null,U=null,TAB=location.hash.slice(1)||"overview";
@@ -4062,28 +4089,72 @@ function actions(r){
   if(r.kind==="global")return n+B("stop",TIPS.sstop,`data-act="global-down" data-svc="${esc(r.name)}"`,"danger");
   return n+accB+B("stop",r.kind==="compose"?TIPS.compose:TIPS.stop,`data-act="stop" data-id="${esc(r.id)}"`,"danger");
 }
-function item(r){
-  const u=usage(r),d=r.detail||{};
-  const name=r.kind==="process"?(d.exe||"").split("/").pop():r.name;
-  const sub=r.kind==="process"?(d.entry||d.command):r.kind==="pod"?r.name:(d.image||r.id);
-  const mem=(d.members||[]).filter(m=>m.kind!=="forward");
-  return `<div class="item">
-  <div class="c-st">${st(r.status)}</div>
-  <div class="c-name"><div class="nm">${esc(name)}<span class="kind tip-l" data-tip="${esc(KIND_TIP[r.kind])}">${KIND[r.kind]}</span></div>
-    <div class="sub mono" title="${esc(d.command||"")}">${esc(short(sub))}</div>${desc(r)}</div>
-  <div class="c-own"><span class="lbl">owner</span>${esc(owner(r))||'<span class="mut">—</span>'}</div>
-  <div class="c-where"><span class="lbl">where</span>${where(r)}</div>
-  <div class="c-use"><span class="lbl">usage</span>${u?`${mb(u.mem)}<span class="mut"> · ${u.cpu??0}%</span>`:'<span class="mut">…</span>'}</div>
-  <div class="c-age"><span class="lbl">age</span>${age(r.age_s)}</div>
-  <div class="c-why why">${esc(r.reason)}</div>
-  <div class="c-act">${actions(r)}</div>
-  ${mem.length?`<div class="members">${mem.map(m=>m.kind==="run"
-    ?`<span class="chip" data-tip="Background run started with devctl exec -d">▶ <code>${esc(m.cmd||m.name)}</code></span>`
-    :`<span class="chip"><span class="sc-worktree">●</span>${esc(m.service)} ${link(m.domain,(m.ports||[])[0])}</span>`).join("")}</div>`:""}
-  </div>`;
-}
-const HEAD=`<div class="item head"><div>status</div><div>what</div><div>owner</div><div>where</div><div>usage</div><div>age</div><div>why</div><div></div></div>`;
-const list=(rs,empty="Nothing here.")=>rs.length?`<div class="list">${HEAD}${rs.map(item).join("")}</div>`:`<div class="list"><div class="empty">${empty}</div></div>`;
+const kname=r=>r.kind==="process"?(r.detail.exe||"").split("/").pop():r.name;
+// a path that fits: keep its start and its last segments, drop the middle
+function midTrunc(p,n=70){p=short(p);if(p.length<=n||!/^[~\/.]|\//.test(p))return p;
+  const parts=p.split("/");let tail=parts.pop();if(tail.length>n-2)return "…"+tail.slice(-(n-1));
+  while(parts.length&&(parts[parts.length-1]+"/"+tail).length<n*.55)tail=parts.pop()+"/"+tail;
+  let head="";for(const x of parts){if((head+x+"/").length+tail.length+2>n)break;head+=x+"/"}return head+"…/"+tail}
+function subOf(r){const d=r.detail||{};
+  if(r.kind==="process"){const e=d.entry||d.command||"";return d.cwd&&d.cwd!=="/"&&!e.startsWith("/")&&!e.startsWith("~")?e+"  ·  "+short(d.cwd):e}
+  if(r.kind==="pod")return (d.members||[]).filter(m=>m.kind!=="forward").map(m=>m.kind==="run"?"▶ "+(m.cmd||m.name):m.service).join(" · ");
+  return d.image||""}
+function primary(r){const d=r.detail||{},tid=esc(r.kind==="process"?r.id.slice(4):r.id);
+  if(r.status==="orphan")return r.kind==="process"?B("kill",TIPS.kill,`data-act="kill" data-pid="${tid}"`,"danger"):B("stop",TIPS.stop,`data-act="stop" data-id="${esc(r.id)}"`,"danger");
+  if(r.status==="unknown"&&!d.accepted&&["process","container","compose"].includes(r.kind))return B("accept","You run this on purpose: file it under the Setup project. Never a leftover again; localhost is fine.",`data-act="accept" data-id="${tid}"`,"pri");
+  return ""}
+function row(r,o={}){const d=r.detail||{},u=usage(r),sub=subOf(r),wh=where(r);
+  const sw=r.status!=="active"?`<b class="s-${r.status}">${STATUS[r.status][0]}</b> · `:"";
+  return `<div class="r ${OPEN===r.id?"sel":""}" data-open="${esc(r.id)}">
+  <span class="dot d-${r.status}" title="${esc(STATUS[r.status][0])}"></span>
+  <div class="r-main"><div class="r-top"><span class="nm ell" title="${esc(kname(r))}">${esc(kname(r))}</span><span class="kind">${KIND[r.kind]}</span>
+    ${o.owner!==false&&owner(r)?`<span class="chip dim ell" title="${esc(owner(r))}">${esc(owner(r))}</span>`:""}
+    ${d.auto_rule?'<span class="chip dim" title="Registered automatically; an agent reviews it later (devctl review)">auto</span>':""}</div>
+   ${sub?`<div class="r-sub mono ell ${/^[~\/]/.test(short(sub))?"rtl":""}" title="${esc(short(sub))}">&lrm;${esc(midTrunc(sub,90))}&lrm;</div>`:""}
+   ${r.description?`<div class="r-desc ell" title="${esc(r.description)}">“${esc(r.description)}”</div>`:""}
+   ${o.why===false?"":`<div class="r-why ell" title="${esc(r.reason)}">${sw}${esc(r.reason)}</div>`}
+   ${o.extra||""}
+   <div class="r-meta"><span class="m-where">${wh}</span>${u?`<span>${mb(u.mem)}</span>`:""}<span>${age(r.age_s)}</span></div></div>
+  <div class="r-where ell">${wh}</div>
+  <div class="r-num">${u?`${mb(u.mem)}<span class="mut"> · ${u.cpu??0}%</span>`:'<span class="mut">…</span>'}</div>
+  <div class="r-num mut">${age(r.age_s)}</div>
+  <div class="r-act">${primary(r)}<span class="chev" aria-hidden="true">›</span></div></div>`}
+const HEAD=`<div class="r head"><span></span><div>what</div><div>where</div><div style="text-align:right">memory · cpu</div><div style="text-align:right">age</div><div></div></div>`;
+const list=(rs,empty="Nothing here.")=>`<div class="rows">${rs.length?HEAD+rs.map(r=>row(r)).join(""):`<div class="empty">${empty}</div>`}</div>`;
+const flat=(rs,o={})=>`<div class="rows flat">${rs.map(r=>row(r,{owner:false,...o})).join("")}</div>`;
+
+/* ---------- detail drawer */
+let RID={},OPEN=null;
+function drawerHTML(r){
+  if(!r)return `<div class="dh"><div style="flex:1"><h2>Gone</h2><div class="mut">It is no longer running.</div></div>${B("✕","Close (Esc)",'data-act="drawer-close"',"icon")}</div>`;
+  const d=r.detail||{},u=usage(r),mem=(d.members||[]).filter(m=>m.kind!=="forward");
+  const kv=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:"";
+  const ports=(r.ports||[]).map(p=>{const [h]=String(p).split("->");return `<a class="mono" target="_blank" href="http://localhost:${esc(h)}">:${esc(p)}</a>`}).join(" ");
+  return `<div class="dh"><span class="dot d-${r.status}" style="margin-top:9px"></span><div style="flex:1;min-width:0">
+    <h2>${esc(kname(r))}</h2><div class="mut" style="font-size:13px">${KIND[r.kind]} · ${STATUS[r.status][0]}${owner(r)?" · "+esc(owner(r)):""}</div></div>
+    ${B("✕","Close (Esc)",'data-act="drawer-close"',"icon")}</div>
+  <div class="db"><dl class="kv">
+   ${kv("why",esc(r.reason))}
+   ${kv("note",r.description?`<i>“${esc(r.description)}”</i> <span class="mut">${esc(r.note_by||"")}</span>`:"")}
+   ${kv("domain",r.domain?link(r.domain,(r.ports||[])[0]):"")}${kv("ports",ports)}
+   ${kv("network",d.net&&d.net.fix?esc(d.net.fix):"")}
+   ${kv("usage",u?`${mb(u.mem)} · ${u.cpu??0}% CPU`:"")}${kv("age",age(r.age_s))}
+   ${kv("command",d.command?`<code>${esc(d.command)}</code>`:"")}
+   ${kv("entry",d.entry&&d.entry!==d.command?`<code>${esc(d.entry)}</code>`:"")}
+   ${kv("folder",d.cwd?`<code>${esc(d.cwd)}</code>`:"")}
+   ${kv("image",d.image?`<code>${esc(d.image)}</code>`:"")}
+   ${kv(r.kind==="process"?"pid":"id",`<code>${esc(r.kind==="process"?r.id.slice(4):r.id)}</code>`)}
+   ${kv("started by",d.agent_pid?`${esc(d.agent||"agent")} session ${d.agent_pid}`:d.tty?"terminal "+esc(d.tty):"")}
+   ${kv("launchers",(d.launchers||[]).length?d.launchers.slice(0,4).map(x=>`<div><code>${esc(x)}</code></div>`).join(""):"")}
+   ${kv("members",mem.map(m=>m.kind==="run"?`<div>▶ <code>${esc(m.cmd||m.name)}</code></div>`:`<div>${esc(m.service)} ${link(m.domain,(m.ports||[])[0])}</div>`).join(""))}
+   ${kv("used by",(d.used_by||[]).map(esc).join(", "))}
+   ${kv("containers",(d.containers||[]).map(x=>`<div><code>${esc(x)}</code></div>`).join(""))}
+  </dl></div><div class="da">${actions(r)}</div>`}
+function renderDrawer(){const dr=$("drawer");if(!OPEN){dr.classList.remove("on");return}
+  const h=drawerHTML(RID[OPEN]);if(h!==dr._h&&!dr.querySelector("[data-tip]:hover")){dr.innerHTML=h;dr._h=h}dr.classList.add("on")}
+function openDrawer(id){OPEN=id;renderDrawer();document.querySelectorAll(".r.sel").forEach(e=>e.classList.remove("sel"));
+  document.querySelectorAll(`.r[data-open="${CSS.escape(id)}"]`).forEach(e=>e.classList.add("sel"))}
+function closeDrawer(){OPEN=null;renderDrawer();document.querySelectorAll(".r.sel").forEach(e=>e.classList.remove("sel"))}
 
 /* ---------- data helpers */
 const Q=()=>$("q").value.trim().toLowerCase();
@@ -4146,30 +4217,25 @@ function projectCard(p){
    ${cfg?`<span class="chip dim" data-tip="${esc(cfg.file)}">configured</span>`:`<span class="chip dim" data-tip="No ~/.config/devctl/projects/${esc(p.name)}.toml yet. Ask your coding agent to set up devctl for this project.">no devctl config</span>`}
    <span class="spacer"></span>${mem!=null?`<span class="mut" data-tip="Memory of everything this project runs (containers + Mac processes).">${mb(mem)}</span>`:""}</div>
   ${p.description?`<div class="desc" style="margin-top:4px">${esc(p.description)}</div>`:""}
-  ${(p.paths||[]).length?`<div style="margin-top:6px">${p.paths.map(x=>`<span class="chip dim" data-tip="Anything running under this folder belongs to ${esc(p.name)}">📁 ${esc(short(x))}</span>`).join("")}</div>`:""}
+  ${(p.paths||[]).length?`<div style="margin-top:6px">${p.paths.map(x=>`<span class="chip dim path" title="${esc(x)}">📁 ${esc(midTrunc(x,60))}</span>`).join("")}</div>`:""}
   ${cfg&&Object.keys(cfg.profiles).length?`<div style="margin-top:8px">${Object.entries(cfg.profiles).map(([k,v])=>
     `<span class="chip dim" data-tip="Profile ${esc(k)}: ${esc(v.join(", "))}${k===cfg.default_profile?" (default)":""}">${k===cfg.default_profile?"★ ":""}${esc(k)}</span>`).join("")}</div>`:""}
   ${shared.length||extra.length?`<h3>shared by all worktrees <span class="q" data-tip="${esc(KIND_TIP.project)}">?</span></h3>
     ${shared.map(s=>svcRow(s,running[s.name])).join("")}${extra.map(r=>svcRow({name:r.name,domain:r.domain,ports:r.ports},r)).join("")}`:""}
   ${p.worktrees.length?`<h3>workspaces <span class="q" data-tip="${esc(KIND_TIP.pod)}">?</span></h3><div class="wts">${p.worktrees.map(wt).join("")}</div>`:""}
-  ${procs.length?`<h3>on the Mac <span class="q" data-tip="${esc(KIND_TIP.process)}">?</span></h3><div class="list flat">${procs.map(item).join("")}</div>`:""}
-  ${unmanaged.length?`<h3>not managed by devctl <span class="q" data-tip="${esc(KIND_TIP.compose)}">?</span></h3><div class="list flat">${unmanaged.map(item).join("")}</div>`:""}
+  ${procs.length?`<h3>on the Mac <span class="q" data-tip="${esc(KIND_TIP.process)}">?</span></h3>${flat(procs)}`:""}
+  ${unmanaged.length?`<h3>not managed by devctl <span class="q" data-tip="${esc(KIND_TIP.compose)}">?</span></h3>${flat(unmanaged)}`:""}
   </section>`;
 }
-function mini(r){const d=r.detail||{},u=usage(r);
-  const name=r.kind==="process"?(d.exe||"").split("/").pop():r.name;
-  return `<div class="mini"><div class="mini-h">${st(r.status)}<span class="nm">${esc(name)}</span>
-   <span class="kind tip-l" data-tip="${esc(KIND_TIP[r.kind])}">${KIND[r.kind]}</span><span class="spacer"></span>${actions(r)}</div>
-   <div class="mini-m">${esc(owner(r))?`<span>${esc(owner(r))}</span>`:""}<span>${where(r)}</span>${u?`<span>${mb(u.mem)}</span>`:""}<span>${age(r.age_s)}</span></div>
-   ${desc(r)}<div class="why">${esc(r.reason)}</div></div>`}
+const mini=r=>row(r);
 function attention(){
   const left=byStatus("orphan"),unk=byStatus("unknown"),idle=byStatus("idle");
   const n=left.length+unk.length+idle.length;
   return `<section class="card side-att ${left.length?"warn":""}"><div class="card-h"><h2>Needs attention</h2>
    <span class="q" data-tip="Leftovers, things without an owner and idle shared services. Everything else is accounted for.">?</span><span class="spacer"></span>
    ${n?B("open tab","Open the Leftovers tab with the full details",'data-tab="leftovers"'):""}</div>
-   ${n?`${left.length?`<h3>leftovers</h3>${left.map(mini).join("")}`:""}${unk.length?`<h3>without an owner</h3>${unk.map(mini).join("")}`:""}
-   ${idle.length?`<h3>idle shared services</h3>${idle.map(mini).join("")}`:""}`
+   ${n?`${left.length?`<h3>leftovers</h3>${flat(left,{owner:true})}`:""}${unk.length?`<h3>without an owner</h3>${flat(unk,{owner:true})}`:""}
+   ${idle.length?`<h3>idle shared services</h3>${flat(idle,{owner:true})}`:""}`
    :`<div class="empty">All clear: everything running has an owner.</div>`}</section>`}
 function overview(){
   const ps=S.projects.filter(match);
@@ -4185,12 +4251,8 @@ function nsMeter(rs){const a=rs.filter(r=>scopeOf(r)==="namespaced").length,b=rs
   if(!a&&!b)return '<span class="mut" data-tip="Nothing of this project listens on a port right now.">nothing reachable</span>';
   const pc=Math.round(100*a/(a+b));
   return `<span data-tip="${a} on an owner-named domain, ${b} only on localhost. Ideally everything a project runs answers on its own domain."><span class="meter ${pc<50?"low":pc<100?"mid":""}"><i style="width:${pc}%"></i></span> ${pc}% in namespace</span>`}
-function outRow(r){const n=r.detail.net,d=r.detail||{};
-  const name=r.kind==="process"?(d.exe||"").split("/").pop()+" "+(d.entry||""):r.name;
-  return `<div class="out"><div class="mini-h">${st(r.status)}<span class="nm">${esc(short(name))}</span>
-   <span class="kind tip-l" data-tip="${esc(KIND_TIP[r.kind])}">${KIND[r.kind]}</span><span class="spacer"></span>${actions(r)}</div>
-   <div class="mini-m"><span>${where(r)}</span>${n.expected?`<span data-tip="The namespace this should answer in">expected <code>*.${esc(n.expected)}</code></span>`:""}${owner(r)?`<span>${esc(owner(r))}</span>`:""}</div>
-   ${desc(r)}<div class="fix"><b>fix:</b> ${esc(n.fix)}</div></div>`}
+function outRow(r){const n=r.detail.net;
+  return `<div class="out"><div class="rows flat">${row(r,{owner:false,why:false,extra:`${n.expected?`<div class="r-why ell">expected on <code>*.${esc(n.expected)}</code></div>`:""}<div class="fix"><b>fix:</b> ${esc(n.fix)}</div>`})}</div></div>`}
 function nsTree(p){
   const cfg=p.config,shared=cfg?cfg.services.filter(s=>s.scope==="project"):[],run=Object.fromEntries(p.shared.map(r=>[r.name,r]));
   const extra=p.shared.filter(r=>!shared.find(s=>s.name===r.name));
@@ -4200,7 +4262,7 @@ function nsTree(p){
      ${r?B("stop",TIPS.sstop,`data-act="project-down" data-repo="${esc(p.name)}" data-svc="${esc(s.name)}"`,"danger"):B("start",TIPS.sstart,`data-act="project-up" data-repo="${esc(p.name)}" data-svc="${esc(s.name)}"`)}</div>`)}
   if(!shared.length&&!extra.length)rows.push(`<div class="row l1 mut">no shared services</div>`);
   for(const w of p.worktrees){const pod=w.pod,m=pod?pod.detail.members:[],s=!w.exists?"orphan":pod?pod.status:"off";
-    rows.push(`<div class="row">🗂 ${st(s)}<b>${w.domain?esc(w.domain):esc(w.worktree)+" (no domain)"}</b><span class="mut mono" data-tip="${esc(w.path||"")}">${esc(short(w.path||""))}</span><span class="spacer"></span>
+    rows.push(`<div class="row">🗂 ${st(s)}<b>${w.domain?esc(w.domain):esc(w.worktree)+" (no domain)"}</b><span class="mut mono ell" title="${esc(w.path||"")}">${esc(midTrunc(w.path||"",48))}</span><span class="spacer"></span>
       ${pod?B("down",TIPS.down,`data-act="stop" data-id="${esc(pod.id)}"`,"danger"):""}</div>`);
     for(const x of m.filter(x=>x.kind!=="forward"))rows.push(`<div class="row l2"><span class="tw">└</span>${x.kind==="run"
       ?`▶ <code data-tip="Background run in this workspace (devctl exec -d)">${esc(x.cmd||x.name)}</code>${x.description?`<i class="mut">“${esc(x.description)}”</i>`:""}`
@@ -4225,12 +4287,12 @@ function projectPanel(p){
    ${B("edit","Edit the description, folders and domain policy of this project.",`data-act="edit-project" data-name="${esc(p.name)}"`)}
    ${meta.configured?B("delete","Delete this project's devctl config (services, profiles, folders). Running things are not stopped.",`data-act="delete-project" data-name="${esc(p.name)}"`,"danger"):""}</div>
    ${p.description?`<div class="desc">${esc(p.description)}</div>`:""}
-   ${(p.paths||[]).length?`<div style="margin-top:6px">${p.paths.map(x=>`<span class="chip dim" data-tip="Anything running under this folder belongs to ${esc(p.name)}">📁 ${esc(short(x))}</span>`).join("")}</div>`:""}
+   ${(p.paths||[]).length?`<div style="margin-top:6px">${p.paths.map(x=>`<span class="chip dim path" title="${esc(x)}">📁 ${esc(midTrunc(x,60))}</span>`).join("")}</div>`:""}
    <div class="pgrid"><div><h3>domain namespace <span class="q" data-tip="Every domain this project owns: shared services at <service>.<project>.<owner>.local, and each workspace at <workspace>.<project>.<owner>.local with its own services and runs.">?</span></h3>${nsTree(p)}</div>
    <div><h3>outside the namespace <span class="q" data-tip="Things of this project reachable only on localhost: nobody can tell from the address who they belong to, and they can collide with other projects' ports. Each one says how to bring it under a domain.">?</span></h3>
     ${out.length?out.map(outRow).join(""):`<div class="out ok">✓ ${inside.length?"everything reachable answers on its domain":host.length?"nothing flagged":"nothing on localhost"}</div>`}
-    ${host.length?`<h3>on localhost, as allowed <span class="q" data-tip="Mac processes of a project whose domain policy is optional. Not a problem.">?</span></h3><div class="list flat">${host.map(item).join("")}</div>`:""}
-    ${quiet.length?`<details style="margin-top:10px"><summary class="mut">${quiet.length} without ports</summary><div class="list flat">${quiet.map(item).join("")}</div></details>`:""}</div></div>
+    ${host.length?`<h3>on localhost, as allowed <span class="q" data-tip="Mac processes of a project whose domain policy is optional. Not a problem.">?</span></h3>${flat(host)}`:""}
+    ${quiet.length?`<details style="margin-top:10px"><summary class="mut">${quiet.length} without ports</summary>${flat(quiet)}</details>`:""}</div></div>
    </section>`}
 function projectsTab(){
   const ps=S.projects.filter(match),out=OUTSIDE();
@@ -4280,7 +4342,7 @@ function processes(){
   const groups={};rs.forEach(r=>(groups[r.project||"(no project)"]??=[]).push(r));
   return `<p class="lead">Processes running directly on the Mac (not in containers) that live in your source folders, were started by a coding agent, or are dev runtimes listening on a port.
   Editor and agent helpers (language servers, MCP servers) are hidden.</p>
-  ${rs.length?Object.entries(groups).sort().map(([g,x])=>section(esc(g),"",list(x))).join(""):`<div class="list"><div class="empty">No project processes running on the Mac.</div></div>`}`;
+  ${rs.length?Object.entries(groups).sort().map(([g,x])=>section(esc(g),"",list(x))).join(""):`<div class="rows"><div class="empty">No project processes running on the Mac.</div></div>`}`;
 }
 function domains(){
   const rows=[];
@@ -4294,7 +4356,7 @@ function domains(){
 }
 function domainsTab(){const rows=domains().filter(match).sort((a,b)=>a.domain.localeCompare(b.domain));
   return `<p class="lead">Every <code>*.local</code> name devctl manages. Worktree domains are claimed with <code>devctl up --domain</code> and checked for collisions. Service domains derive from their owner.</p>
-  <div class="list">${rows.length?`<table class="resp"><thead><tr><th>domain</th><th>type</th><th>owner</th><th>state</th><th>note</th></tr></thead>
+  <div class="rows" style="overflow-x:auto">${rows.length?`<table class="resp"><thead><tr><th>domain</th><th>type</th><th>owner</th><th>state</th><th>note</th></tr></thead>
   ${rows.map(r=>`<tr><td>${link(r.domain,r.port)}</td><td>${esc(r.type)}</td><td>${esc(r.owner)}</td><td>${st(r.state)}</td><td class="mut">${esc(r.note)}</td></tr>`).join("")}</table>`
   :'<div class="empty">No domains claimed yet.</div>'}</div>`}
 function help(){return `<div class="help">
@@ -4354,13 +4416,13 @@ devctl config show</pre>
 
 /* ---------- render + actions */
 let LAST="";
-function render(force){if(!S)return;renderTabs();
+function render(force){if(!S)return;RID=Object.fromEntries(S.resources.map(r=>[r.id,r]));renderTabs();renderDrawer();
   const v={overview,projects:projectsTab,leftovers,containers,processes,domains:domainsTab,help}[TAB]||overview;
   const html=v();
   if(html!==LAST){
     // don't yank the page from under a tooltip or an open menu: retry shortly
     if(!force&&document.querySelector("main [data-tip]:hover")){clearTimeout(render._t);render._t=setTimeout(render,1500);}
-    else{$("main").innerHTML=html;LAST=html;}
+    else{$("main").innerHTML=html;LAST=html;if(OPEN)openDrawer(OPEN);}
   }
   $("ts").textContent="updated "+S.generated+(U?"":" · measuring usage…");}
 async function load(){try{S=await (await fetch("/api/state")).json();render()}catch(e){$("ts").textContent="devctl ui is not reachable"}}
@@ -4416,7 +4478,10 @@ async function trace(pid){const r=await fetch("/api/trace?pid="+pid);if(!r.ok){t
   $("dlg").showModal()}
 document.addEventListener("click",e=>{
   const t=e.target.closest("[data-tab]");if(t){TAB=t.dataset.tab;location.hash=TAB;render(true);window.scrollTo(0,0);return}
-  const b=e.target.closest("[data-act]");if(!b)return;const d=b.dataset;
+  const b=e.target.closest("[data-act]");
+  if(!b){const o=e.target.closest("[data-open]");if(o&&!e.target.closest("a"))OPEN===o.dataset.open?closeDrawer():openDrawer(o.dataset.open);return}
+  const d=b.dataset;
+  if(d.act==="drawer-close"){closeDrawer();return}
   if(d.act==="close"){$("dlg").close();return}
   if(d.act==="trace"){trace(d.pid);return}
   if(d.act==="assign"){assignForm(d);return}
@@ -4432,6 +4497,7 @@ document.addEventListener("click",e=>{
   if(msg&&!confirm(msg))return;
   post({op:d.act,id:d.id,repo:d.repo,service:d.svc});
 });
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&OPEN&&!$("dlg").open)closeDrawer()});
 window.addEventListener("hashchange",()=>{TAB=location.hash.slice(1)||"overview";render(true)});
 $("q").addEventListener("input",()=>render(true));
 document.addEventListener("change",e=>{if(e.target.id==="ponly"){PONLY=e.target.checked;render(true)}});
