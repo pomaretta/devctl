@@ -1,0 +1,59 @@
+#!/bin/sh
+# Smoke tests that need no docker: CLI, config, agents, installer into a temp HOME.
+set -eu
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+export HOME="$T/home" XDG_CONFIG_HOME="$T/home/.config" XDG_DATA_HOME="$T/home/.local/share" XDG_STATE_HOME="$T/home/.local/state"
+mkdir -p "$HOME/.claude" "$HOME/.codex"
+pass() { printf '  ok  %s\n' "$*"; }
+
+python3 -m py_compile "$ROOT/bin/devctl"; pass "compiles"
+"$ROOT/bin/devctl" --version | grep -q '^devctl '; pass "--version"
+"$ROOT/bin/devctl" help >/dev/null; pass "help"
+sh -n "$ROOT/install.sh"; pass "install.sh syntax"
+python3 -c "import tomllib,sys;[tomllib.load(open(f,'rb')) for f in sys.argv[1:]]" "$ROOT"/examples/*.toml; pass "examples parse"
+
+# installer, from the checkout, without launchd / gitignore changes
+GIT_CONFIG_GLOBAL="$T/gitconfig" sh "$ROOT/install.sh" --no-daemon --no-gitignore --prefix "$HOME/bin" >/dev/null
+[ -x "$HOME/bin/devctl" ]; pass "installed the command"
+[ -f "$HOME/.claude/skills/devctl-setup/SKILL.md" ]; pass "Claude Code skills"
+grep -q 'devctl hook session-start' "$HOME/.claude/settings.json"; pass "Claude Code hooks"
+grep -q 'devctl:start' "$HOME/.codex/AGENTS.md"; pass "Codex instructions"
+sh "$ROOT/install.sh" --no-daemon --no-gitignore --prefix "$HOME/bin" >/dev/null
+[ "$(grep -c 'devctl:start' "$HOME/.codex/AGENTS.md")" = 1 ]; pass "reinstall doesn't duplicate"
+[ "$(grep -c 'devctl hook session-start' "$HOME/.claude/settings.json")" = 1 ]; pass "reinstall doesn't duplicate hooks"
+
+# a project: init, service add, config
+R="$HOME/Documents/src/acme/api"   # under the default src_roots
+mkdir -p "$R"; git -C "$R" init -q
+( cd "$R" && "$HOME/bin/devctl" init --no-global-ignore >/dev/null )
+[ -f "$R/.devctl/project.toml" ]; pass "init"
+[ -z "$(git -C "$R" status --porcelain)" ]; git -C "$R" check-ignore -q .devctl/project.toml; pass ".devctl/ stays untracked"
+( cd "$R" && "$HOME/bin/devctl" service add postgres --image postgres:17 --port 5432 >/dev/null )
+grep -q 'postgres:17' "$R/.devctl/project.toml"; pass "service add writes .devctl/"
+( cd "$R" && "$HOME/bin/devctl" context --json ) | python3 -c "
+import json,sys; d=json.load(sys.stdin); assert d['domain']=='main.api.acme.local', d['domain']"; pass "owner domain main.api.acme.local"
+
+# agents
+DEVCTL_AGENT_NAME=my-agent DEVCTL_AGENT_SESSION=abcdef123456 python3 - "$HOME/bin/devctl" <<'PY'
+import sys
+from importlib.machinery import SourceFileLoader
+m = SourceFileLoader("d", sys.argv[1]).load_module()
+assert m.author() == "my-agent:abcdef12", m.author()
+assert m.agent_from_env("X=1 CLAUDE_PID=42 CLAUDE_CODE_SESSION_ID=s1") == ("claude", 42, "s1")
+assert m.is_agent_author("codex:1234") and not m.is_agent_author("user")
+PY
+pass "agent detection"
+( cd "$R" && "$HOME/bin/devctl" agent context </dev/null ) | grep -q 'devctl'; pass "agent context"
+
+# piped (curl | sh): downloads, here from a local tarball of this checkout
+mkdir -p "$T/pkg/devctl-main"; cp -R "$ROOT/bin" "$ROOT/agents" "$ROOT/examples" "$T/pkg/devctl-main/"
+tar -czf "$T/src.tgz" -C "$T/pkg" devctl-main
+( cd "$T" && DEVCTL_TARBALL="file://$T/src.tgz" sh -s -- --no-daemon --no-gitignore --prefix "$HOME/bin2" < "$ROOT/install.sh" >/dev/null )
+"$HOME/bin2/devctl" --version >/dev/null; pass "piped install downloads"
+
+sh "$ROOT/install.sh" --uninstall --prefix "$HOME/bin" >/dev/null
+[ ! -e "$HOME/bin/devctl" ]
+if grep -q devctl "$HOME/.claude/settings.json" || grep -q devctl:start "$HOME/.codex/AGENTS.md"; then echo "uninstall left traces"; exit 1; fi
+pass "uninstall"
+echo "all smoke tests passed"

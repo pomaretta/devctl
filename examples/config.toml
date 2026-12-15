@@ -1,0 +1,35 @@
+# ~/.config/devctl/config.toml: personal settings and global services.
+# Per-project setup goes in <repo>/.devctl/project.toml (untracked): run `devctl init`
+# in the repo, or ask your coding agent to set up devctl. See examples/project.toml.
+
+# where your projects live: host processes under these folders are tracked
+src_roots = ["~/Documents/src"]
+
+# host processes never to report (regex on command), e.g. apps kept on purpose
+ignore_commands = []            # e.g. ["Ollama"]
+
+# extra regexes for editor/agent helpers to hide from `devctl ps`
+tool_commands = []
+
+# SessionEnd hook: "report" (notification) or "stop" (stop what the ended
+# session left listening on ports)
+on_session_end = "report"
+
+# leftovers younger than this (seconds) are not flagged
+orphan_min_age = 60
+
+# port of `devctl ui`
+ui_port = 7777
+
+# Global services: one per machine, at <name>.global.local
+# [services.floci]
+# image = "floci/floci:latest"
+# port = 4566
+# persistent = true
+
+# Coding agents, besides the built-in ones (claude, codex, gemini, kiro, cursor-agent,
+# opencode, aider, goose, amp). `process` is a regex on the executable; pid_env /
+# session_env name env vars the agent exports to what it starts, if any.
+# [[agents]]
+# name = "my-agent"
+# process = "(^|/)my-agent$"

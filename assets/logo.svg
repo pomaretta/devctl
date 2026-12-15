@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 330 80" width="330" height="80" role="img" aria-label="devctl">
+  <style>
+    .w{font:700 44px ui-sans-serif,-apple-system,"SF Pro Display","Inter","Segoe UI",sans-serif;fill:#141b2d;letter-spacing:-1.2px}
+    .t{font:500 44px ui-monospace,"SF Mono","JetBrains Mono",Menlo,monospace;fill:#3ddc84}
+    @media (prefers-color-scheme:dark){.w{fill:#eef1f7}}
+  </style>
+  <g transform="translate(8 8)">
+    <rect width="64" height="64" rx="15" fill="#141b2d"/>
+    <path d="M19 21 L31 32 L19 43" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="44" cy="41" r="5.5" fill="#3ddc84"/>
+  </g>
+  <text x="92" y="55" class="w">devctl</text><text x="232" y="55" class="t">.local</text>
+</svg>

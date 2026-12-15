@@ -1,0 +1,16 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  smoke:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: sh tests/smoke.sh
+      - name: shellcheck install.sh
+        run: brew install shellcheck >/dev/null && shellcheck -s sh -S error install.sh tests/smoke.sh

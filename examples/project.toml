@@ -1,0 +1,48 @@
+# <repo>/.devctl/project.toml: what one project needs. Shared by all its worktrees,
+# never committed (.devctl/ is in your global gitignore). `devctl init` creates it.
+#
+# Domains (owner from the folder above the repo, e.g. ~/src/acme/api -> acme):
+#   main.api.acme.local                 the main checkout's pod (devctl exec runs here)
+#   feat-x.api.acme.local               a worktree's pod
+#   postgres.feat-x.api.acme.local      a worktree's own service
+#   floci.api.acme.local                a service shared by all worktrees
+
+# owner = "acme"                 # override the detected owner
+# domains = "required"           # flag project things only on localhost ("optional" to allow)
+exec_image = "python:3.12"
+default_profile = "full"
+volumes = ["{pod}-venv:{worktree}/.venv"]
+
+# env the app gets (devctl env / devctl exec): ${svc} = host:port, ${svc.host}, ${svc.port}
+[env]
+DATABASE_URL = "postgres://postgres@${postgres}/app"
+AWS_ENDPOINT_URL = "http://${floci}"
+
+[services.postgres]              # scope worktree (default): one per worktree
+image = "postgres:17"
+port = 5432
+env = { POSTGRES_HOST_AUTH_METHOD = "trust" }
+description = "app database"
+
+[services.floci]                 # one for every worktree of the project
+image = "floci/floci:latest"
+scope = "project"
+port = 4566
+description = "AWS emulator"
+
+[profiles.minimal]
+services = ["floci"]
+[profiles.full]
+services = ["floci", "postgres"]
+
+# Things you start by hand: devctl recognises them, whatever their PID.
+[processes.api]
+launcher = "make run"            # anything started under `make run` in this project
+description = "the API in fake mode: :3000 API, :8081 health"
+ports = [3000, 8081]
+localhost = true                 # it may stay on localhost
+
+[processes.it-stack]
+kind = "container"
+match = "^api-it-"               # containers whose name, image or compose project matches
+description = "integration test databases (tests/compose.yaml)"
