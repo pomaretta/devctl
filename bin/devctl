@@ -825,11 +825,15 @@ def cmd_up(a):
             cname, st = None, "external"
         if s.get("localhost"):
             rport_src = s["external"] if scope == "external" else None
+            # localhost_port: listen on another port inside the pod (e.g. a project's tests
+            # expect localhost:4568 for a service that listens on 4566)
+            lport = s.get("localhost_port")
             for port in svc_ports(s):
                 rport = int(rport_src.rsplit(":", 1)[1]) if rport_src else port
-                fname = f"{pod}-fwd-{slug(n, 20)}-{port}"
+                listen = int(lport) if lport and len(svc_ports(s)) == 1 else port
+                fname = f"{pod}-fwd-{slug(n, 20)}-{listen}"
                 ensure(fname, FWD_IMAGE, ["--network", f"container:{pod}"],
-                       [f"TCP6-LISTEN:{port},ipv6only=0,fork,reuseaddr", f"TCP:{host}:{rport}"],
+                       [f"TCP6-LISTEN:{listen},ipv6only=0,fork,reuseaddr", f"TCP:{host}:{rport}"],
                        base_labels(wt, "forward", service=n, uses=host))
                 wanted.add(fname)
         report.append((n, scope, host, svc_ports(s), st, bool(s.get("localhost"))))
@@ -3816,14 +3820,35 @@ def cmd_ui(a):
     srv = ThreadingHTTPServer(("127.0.0.1", port), H)
     url = f"http://127.0.0.1:{port}/"
     proxied = False
-    if not a.no_domain and docker_ok():
-        # an OrbStack container named by the domain label forwards http://devctl.local -> this server
+    me = str(os.getpid())
+
+    def proxy_owner():
+        r = run(["docker", "inspect", "-f", '{{index .Config.Labels "devctl.ui-pid"}}|{{.State.Running}}', UI_PROXY])
+        return r.stdout.strip().split("|") if r.returncode == 0 else None
+
+    def start_proxy():
+        # an OrbStack container named by the domain label forwards http://devctl.local -> this server.
+        # It carries our pid: an older dashboard shutting down must not remove a newer one's proxy.
         run(["docker", "rm", "-f", UI_PROXY])
         r = run(["docker", "run", "-d", "--name", UI_PROXY, "--restart", "no",
                  "--label", "devctl.kind=ui", "--label", f"dev.orbstack.domains={UI_DOMAIN}",
-                 "--label", f"devctl.ports={port}",
+                 "--label", f"devctl.ports={port}", "--label", f"devctl.ui-pid={me}",
                  "alpine/socat", "TCP-LISTEN:80,fork,reuseaddr", f"TCP:host.docker.internal:{port}"])
-        proxied = r.returncode == 0
+        return r.returncode == 0
+
+    if not a.no_domain and docker_ok():
+        proxied = start_proxy()
+
+        def keep_proxy():
+            # self-heal: recreate the proxy if it disappears (removed, docker restarted…)
+            # unless another dashboard has taken it over
+            while True:
+                time.sleep(15)
+                o = proxy_owner()
+                if o is None or (o[0] == me and o[1] != "true"):
+                    start_proxy()
+        import threading
+        threading.Thread(target=keep_proxy, daemon=True).start()
     import signal
     signal.signal(signal.SIGTERM, lambda *_: (_ for _ in ()).throw(KeyboardInterrupt()))
     shown = f"http://{UI_DOMAIN}/" if proxied else url
@@ -3835,7 +3860,8 @@ def cmd_ui(a):
     except KeyboardInterrupt:
         pass
     finally:
-        if proxied:
+        o = proxy_owner() if proxied else None
+        if o and o[0] == me:          # only our own proxy
             run(["docker", "rm", "-f", UI_PROXY])
 
 
