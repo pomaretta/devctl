@@ -44,7 +44,9 @@ A **service** has a scope:
 
 The app finds its services through env vars: `DEVCTL_<SVC>=host:port`, plus templates you
 define, such as `DATABASE_URL = "postgres://u@${postgres}/db"`. Set `localhost = true` to
-also forward a service to localhost, for code that hardcodes it.
+also forward a service to localhost inside the pod, for code that hardcodes it, and
+`localhost_port` to forward it on another port (for example tests that expect a
+service on `localhost:4568`). Run such code with `devctl exec`.
 
 ## Everything else that runs
 

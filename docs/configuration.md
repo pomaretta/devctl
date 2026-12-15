@@ -44,7 +44,7 @@ devctl never needs a tracked file in your repos.
 | `default_profile`, `[profiles.NAME]` | named sets of services, with their own `env` |
 | `env` / `[env]` | variables for the app; `${svc}`, `${svc.host}`, `${svc.port}` |
 | `volumes` | for the pod; `{pod}` and `{worktree}` are expanded |
-| `[services.NAME]` | `image`, `port(s)`, `scope`, `env`, `volumes`, `command`, `persistent`, `localhost`, `external`, `description` |
+| `[services.NAME]` | `image`, `port(s)`, `scope`, `env`, `volumes`, `command`, `persistent`, `localhost`, `localhost_port`, `external`, `description` |
 | `[processes.NAME]` | `match` or `launcher`, `kind` (`process` / `container`), `ports`, `localhost`, `anywhere`, `description` |
 
 Most of these keys can be written with commands instead: `devctl service add`,

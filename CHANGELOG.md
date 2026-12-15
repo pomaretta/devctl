@@ -14,7 +14,8 @@ The first release will be **0.1.0**. What it contains so far:
 - Owner-aware domains: the owner comes from the folder under your source root, else the
   git remote's org, else `owner = "…"`.
 - Services scoped to a worktree, a project or the whole machine, with profiles, env
-  templates (`${svc}`, `${svc.host}`, `${svc.port}`) and an optional localhost forward.
+  templates (`${svc}`, `${svc.host}`, `${svc.port}`) and an optional localhost forward inside
+  the pod (`localhost_port` to use another port).
 - `devctl exec` and `devctl exec -d` run commands and servers inside the workspace's namespace.
 - Domain claims with collision checks; `*.global.local` and `devctl.local` are reserved.
 

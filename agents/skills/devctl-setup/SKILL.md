@@ -74,6 +74,12 @@ For each thing the project runs, choose one treatment:
 Ports: keep the container ports the project expects; devctl gives each owner its own
 domain, so the same port never clashes. Use `--localhost` (a localhost forward) only
 when something hard-codes `localhost:PORT` and can't be pointed elsewhere, and say so.
+The forward is localhost **inside the pod**: that code has to run with `devctl exec`
+(set `exec_image` to the project's toolchain, with cache volumes such as
+`{repo}-gomod:/go/pkg/mod`). `localhost_port = N` forwards on another port than the
+service's. Tests that insist on a localhost endpoint (a guard against real cloud
+endpoints) are the usual case: run them in the pod, never point them at a Mac port
+another project uses.
 
 Env: put endpoint mappings in `[env]` (project) or `[profiles.X.env]`. Templates:
 `${svc}` → `host:port`, `${svc.host}`, `${svc.port}`. `devctl exec` and
@@ -126,9 +132,12 @@ left alone and why.
 integration stack in `tests/compose.yaml`: postgres:17, mysql:8.4, floci:2.6.0, read via
 `TEST_POSTGRES_DSN` / `TEST_AWS_ENDPOINT`):
 - `[processes.api] launcher = "make run"`, ports 3000/8081, `localhost = true`.
-- Worktree services `postgres`, `mysql`, `floci` with the compose images, in profile
-  `integration`; env `TEST_POSTGRES_DSN`, `TEST_AWS_ENDPOINT = "http://${floci}"`.
-  Parallel worktrees can then run `devctl exec -- make integration`.
+- Worktree services `postgres`, `mysql`, `floci` with the compose images and digests, in
+  profile `integration`; env `TEST_POSTGRES_DSN = "…@${postgres}/…"`.
+- The tests only accept an AWS endpoint on localhost, so: floci `localhost = true`,
+  `localhost_port = 4568` (the compose port), `TEST_AWS_ENDPOINT = "http://localhost:4568"`,
+  `exec_image = "golang:<go.mod toolchain>"` with module and build cache volumes. Each
+  worktree then runs `devctl exec -- make integration` against its own stack, in parallel.
 - Profile `fake`: no services (generated data).
 
 **A Python dashboard** (`make run-cli` → `uv run python scripts/local/devcli run`, which
