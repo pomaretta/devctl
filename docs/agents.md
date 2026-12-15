@@ -63,7 +63,7 @@ For any other agent, add a stdio server with command `~/.local/bin/devctl` and a
 
 ## 3. Instructions
 
-[`agents/AGENTS.md`](../agents/AGENTS.md) tells an agent how to use devctl: start
+[`agents/AGENTS.md`](https://github.com/pomaretta/devctl/blob/main/agents/AGENTS.md) tells an agent how to use devctl: start
 services through it instead of on localhost, set up projects, and review automatically
 written rules. The installer puts it where each agent it finds reads it:
 
