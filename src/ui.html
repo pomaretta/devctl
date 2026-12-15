@@ -1,0 +1,664 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>devctl</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 64 64%22%3E%3Crect width=%2264%22 height=%2264%22 rx=%2215%22 fill=%22%23141b2d%22/%3E%3Cpath d=%22M19 21 L31 32 L19 43%22 fill=%22none%22 stroke=%22%23fff%22 stroke-width=%226%22 stroke-linecap=%22round%22 stroke-linejoin=%22round%22/%3E%3Ccircle cx=%2244%22 cy=%2241%22 r=%225.5%22 fill=%22%233ddc84%22/%3E%3C/svg%3E">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+:root{--bg:#f4f5f8;--card:#fff;--fg:#1b2030;--mut:#687185;--faint:#9aa1b1;--line:#e4e7ee;--soft:#f0f2f7;
+--acc:#2f6fed;--ok:#1f9d55;--idle:#c27c0e;--bad:#d64545;--unk:#7b61c4;--wt:#2f6fed;--pr:#1f9d55;--gl:#7b61c4;
+--r:12px;--mono:ui-monospace,SFMono-Regular,Menlo,monospace}
+@media (prefers-color-scheme:dark){:root{--bg:#121419;--card:#1b1e25;--fg:#e7e9ef;--mut:#99a1b3;--faint:#6d7486;
+--line:#2a2e38;--soft:#22262f;--acc:#6f9dff}}
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,sans-serif;background:var(--bg);color:var(--fg)}
+a{color:var(--acc);text-decoration:none}a:hover{text-decoration:underline}
+code,.mono{font-family:var(--mono);font-size:12.5px}
+h2{font-size:16px;margin:0;font-weight:650}h3{font-size:12px;margin:18px 0 8px;color:var(--mut);
+text-transform:uppercase;letter-spacing:.06em;font-weight:600}
+.mut{color:var(--mut)}.spacer{flex:1}
+
+/* header + tabs */
+header{position:sticky;top:0;z-index:20;background:var(--card);border-bottom:1px solid var(--line)}
+.bar{display:flex;align-items:center;gap:14px;padding:12px 28px;flex-wrap:wrap}
+.brand{font-weight:700;font-size:17px;letter-spacing:-.01em;display:flex;align-items:center;gap:8px}.brand i{font-style:normal;font-weight:500;color:#1f9d55;font-family:ui-monospace,"SF Mono",Menlo,monospace;margin-left:-8px}
+.brand span{color:var(--mut);font-weight:500;font-size:13px;margin-left:8px}
+#q{font:inherit;padding:7px 12px;border-radius:8px;border:1px solid var(--line);background:var(--bg);
+color:var(--fg);width:min(320px,100%)}
+#ts{font-size:12px;color:var(--faint);white-space:nowrap}
+nav{display:flex;gap:2px;padding:0 20px;overflow-x:auto;scrollbar-width:none}
+nav::-webkit-scrollbar{display:none}
+.tab{appearance:none;border:0;background:none;font:inherit;color:var(--mut);padding:10px 12px 11px;cursor:pointer;
+border-bottom:2px solid transparent;white-space:nowrap;display:flex;gap:7px;align-items:center}
+.tab:hover{color:var(--fg)}.tab.on{color:var(--fg);border-bottom-color:var(--acc);font-weight:600}
+.n{font-size:11.5px;padding:0 7px;border-radius:99px;background:var(--soft);color:var(--mut);font-weight:600;line-height:18px}
+.n.bad{background:var(--bad);color:#fff}.n.unk{background:var(--unk);color:#fff}
+.meter{display:inline-block;width:90px;height:7px;border-radius:9px;background:var(--soft);overflow:hidden;vertical-align:middle}
+.meter i{display:block;height:100%;background:var(--ok)}.meter.mid i{background:var(--idle)}.meter.low i{background:var(--bad)}
+.pgrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:18px;margin-top:12px}
+.ns{font-size:13.5px}.ns .row{display:flex;align-items:center;gap:8px;padding:5px 0;flex-wrap:wrap}
+.ns .row>*{min-width:0}.ns .row.l1{padding-left:18px}.ns .row.l2{padding-left:36px}
+.ns .tw{color:var(--faint);font-family:ui-monospace,monospace}
+.out{border:1px solid color-mix(in srgb,var(--unk) 35%,var(--line));border-radius:10px;padding:2px 10px;margin-top:8px;background:color-mix(in srgb,var(--unk) 5%,var(--card));container-type:inline-size;min-width:0}
+.out.ok{border-color:var(--line);background:var(--bg)}
+.chip.agent{border-color:color-mix(in srgb,var(--acc) 40%,var(--line))}.chip.user{border-color:color-mix(in srgb,var(--idle) 45%,var(--line))}
+.toolbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+
+main{padding:24px 28px 60px;max-width:1680px;margin:0 auto;display:grid;gap:20px}main>*{min-width:0}
+.lead{color:var(--mut);margin:-6px 0 0;max-width:820px}
+
+/* kpis */
+.kpis{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px}
+@media (max-width:1100px){.kpis{grid-template-columns:repeat(3,minmax(0,1fr))}}@media (max-width:560px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi .l{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.kpi .v{font-size:26px;font-weight:650;font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.kpi .l{color:var(--mut);font-size:12.5px}.kpi.bad .v{color:var(--bad)}.kpi.unk .v{color:var(--unk)}
+.kpi button{all:unset;cursor:pointer;display:block}
+
+.alert{display:flex;align-items:center;gap:12px;flex-wrap:wrap;background:color-mix(in srgb,var(--bad) 9%,var(--card));
+border:1px solid color-mix(in srgb,var(--bad) 40%,var(--line));border-radius:var(--r);padding:12px 16px}
+
+/* overview: projects + side column; side goes first on narrow screens */
+.ov{display:grid;grid-template-columns:minmax(0,1fr) minmax(340px,420px);gap:20px;align-items:start}
+.ov-side{display:grid;gap:20px;position:sticky;top:118px}
+@media (max-width:1300px){.ov{grid-template-columns:1fr}.ov-side{order:-1;position:static}}
+/* cards */
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,460px),1fr));gap:18px;align-items:start}
+.cols>*,.ov>*,.pgrid>*{min-width:0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:var(--r);padding:18px 20px}
+.card.warn{border-color:color-mix(in srgb,var(--bad) 45%,var(--line))}
+.card-h{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:99px;background:var(--soft);
+font-size:12px;color:var(--fg);margin:2px 4px 2px 0;white-space:nowrap}
+.chip.dim{color:var(--mut)}
+.dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
+.d-active{background:var(--ok)}.d-idle{background:var(--idle)}.d-orphan{background:var(--bad)}.d-unknown{background:var(--unk)}
+.d-off{background:var(--line);box-shadow:inset 0 0 0 1px var(--faint)}
+.sc-worktree{color:var(--wt)}.sc-project{color:var(--pr)}.sc-global{color:var(--gl)}.sc-external{color:var(--mut)}
+
+.svc{display:flex;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.svc:first-of-type{border-top:0}.svc .nm{font-weight:600;min-width:90px}.svc>a{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wts{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr));gap:10px}
+.wt{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--bg);min-width:0}.wt a,.wt b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.wt .top{display:flex;align-items:center;gap:8px}.wt b{font-weight:600}
+.wt .meta{margin-top:6px;display:flex;flex-wrap:wrap}
+
+/* resource rows: one line per text, long values truncated (paths in the middle);
+   the full values are in the detail drawer. Columns collapse with the container width. */
+.rows{background:var(--card);border:1px solid var(--line);border-radius:var(--r);container-type:inline-size;min-width:0}
+.rows.flat{border:0;background:none;border-radius:0}
+.r{display:grid;grid-template-columns:10px minmax(0,1fr) minmax(0,230px) 104px 44px minmax(96px,auto);gap:16px;align-items:center;
+padding:10px 16px;border-top:1px solid var(--line);cursor:pointer;min-width:0}
+.rows.flat .r{padding:9px 4px}.r:first-child{border-top:0}
+.r:hover{background:color-mix(in srgb,var(--acc) 5%,transparent)}.r.sel{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+.r.head{cursor:default;color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:8px;padding-bottom:8px}
+.r.head:hover{background:none}
+.r-main{min-width:0;display:grid;gap:1px}
+.r-top{display:flex;align-items:center;gap:8px;min-width:0}
+.r-top .nm{font-weight:600;flex:0 0 auto;max-width:65%}.r-top .kind{color:var(--faint);font-size:12px;white-space:nowrap;flex:none}
+.r-top .chip{flex:0 1 auto;margin:0}
+.ell{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.r-sub{color:var(--mut);font-size:12px}.r-desc{font-size:12.5px;font-style:italic}
+.r-why{color:var(--mut);font-size:12.5px}
+.s-orphan{color:var(--bad)}.s-unknown{color:var(--unk)}.s-idle{color:var(--idle)}
+.r-where{font-size:13px}.r-num{font-size:13px;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.r-act{display:flex;gap:6px;justify-content:flex-end;align-items:center}
+.chev{color:var(--faint);font-size:18px;line-height:1;width:10px;text-align:center}
+.r-meta{display:none}
+/* paths: cut at the start, so the end (file, folder) stays visible */
+.rtl{direction:rtl;text-align:left}
+.fix{font-size:12.5px;color:var(--mut);overflow-wrap:anywhere}.fix code{font-size:12px}
+@container (max-width:900px){
+  .r{grid-template-columns:10px minmax(0,1fr) minmax(0,180px) minmax(90px,auto);gap:14px}
+  .r-num,.r.head{display:none}
+  .r-meta{display:flex;gap:2px 12px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;min-width:0}.r-meta .m-where{display:none}
+}
+@container (max-width:600px){
+  .r{grid-template-columns:10px minmax(0,1fr) auto;gap:12px}
+  .r-where,.r-num,.r.head{display:none}.r-meta .m-where{display:inline}
+  .r-meta{display:flex;gap:2px 12px;flex-wrap:wrap;color:var(--mut);font-size:12.5px;min-width:0}
+  .r-meta>*{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+}
+.chip.path{display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+button.b.icon{padding:4px 8px}
+.frm{display:grid;gap:12px;margin-top:14px}.frm label{display:grid;gap:5px;font-weight:500}
+.frm input,.frm select{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--bg);color:var(--fg)}
+.frm p{margin:0;font-size:13px}
+.empty{padding:28px;text-align:center;color:var(--mut)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:500;white-space:nowrap}
+@media (max-width:1100px){.bar{padding:12px 16px}nav{padding:0 10px}main{padding:16px 14px 48px}}
+
+/* detail drawer */
+#drawer{position:fixed;top:0;right:0;height:100vh;width:min(560px,100vw);background:var(--card);border-left:1px solid var(--line);
+box-shadow:-16px 0 48px rgba(10,12,18,.14);transform:translateX(102%);transition:transform .18s ease;z-index:40;
+display:flex;flex-direction:column}
+#drawer.on{transform:none}
+#drawer .dh{padding:18px 20px 14px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:flex-start}
+#drawer .dh h2{overflow-wrap:anywhere;font-size:17px}
+#drawer .db{padding:16px 20px;overflow:auto;flex:1}
+#drawer .da{padding:14px 20px;border-top:1px solid var(--line);display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.kv{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px 14px;margin:0;font-size:13.5px}
+.kv dt{color:var(--mut)}.kv dd{margin:0;min-width:0;overflow-wrap:anywhere}
+.kv code{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12.5px}
+@media (max-width:520px){.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:8px}}
+
+/* buttons + tooltips */
+button.b{font:inherit;font-size:12.5px;padding:4px 11px;border-radius:7px;border:1px solid var(--line);
+background:var(--card);color:var(--fg);cursor:pointer;white-space:nowrap}
+button.b:hover{border-color:var(--acc);color:var(--acc)}button.b.danger:hover{border-color:var(--bad);color:var(--bad)}
+button.b.pri{background:var(--acc);border-color:var(--acc);color:#fff}
+[data-tip]{position:relative}
+[data-tip]:hover::after,[data-tip]:focus-visible::after{content:attr(data-tip);position:absolute;bottom:calc(100% + 8px);right:0;
+width:max-content;max-width:300px;background:#1b2030;color:#fff;font:400 12.5px/1.4 -apple-system,sans-serif;
+padding:8px 10px;border-radius:7px;white-space:normal;z-index:50;pointer-events:none;text-align:left;
+box-shadow:0 6px 20px rgba(0,0,0,.18);text-transform:none;letter-spacing:0}
+.tip-l[data-tip]:hover::after{right:auto;left:0}
+@media (prefers-color-scheme:dark){[data-tip]:hover::after{background:#f0f2f7;color:#1b2030}}
+.q{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--soft);
+color:var(--mut);font-size:11px;font-weight:700;cursor:help;vertical-align:1px}
+
+/* domains + help */
+table{width:100%;border-collapse:collapse}td,th{text-align:left;padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}
+th{color:var(--faint);font-weight:500;font-size:11.5px;text-transform:uppercase;letter-spacing:.05em;border-top:0}
+@media (max-width:700px){table.resp tr{display:grid;grid-template-columns:1fr 1fr;padding:8px 0;border-top:1px solid var(--line)}
+table.resp td{border:0;padding:3px 12px}table.resp thead{display:none}}
+.help{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:20px;align-items:start}
+.help dl{margin:0;display:grid;grid-template-columns:max-content 1fr;gap:8px 14px}.help dt{font-weight:600}
+.help dd{margin:0;color:var(--mut)}.help pre{background:var(--bg);border:1px solid var(--line);border-radius:8px;
+padding:12px;overflow-x:auto;margin:8px 0 0;font:12.5px/1.6 var(--mono)}
+@media (max-width:520px){.help dl{grid-template-columns:1fr}.help dd{margin-bottom:6px}}
+
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--fg);
+width:min(920px,94vw);padding:22px;max-height:88vh}
+dialog::backdrop{background:rgba(10,12,18,.45)}dialog th{width:120px}dialog code{word-break:break-all}
+@media (max-width:700px){dialog table tr{display:grid}dialog th{width:auto;padding-bottom:0}}
+#toast{position:fixed;bottom:18px;right:18px;max-width:min(460px,92vw);background:#1b2030;color:#fff;padding:11px 14px;
+border-radius:9px;white-space:pre-wrap;font:12.5px/1.45 var(--mono);display:none;z-index:60}
+</style></head><body>
+<header>
+  <div class="bar">
+    <div class="brand"><svg viewBox="0 0 64 64" width="26" height="26" aria-hidden="true"><rect width="64" height="64" rx="15" fill="#141b2d"/><path d="M19 21 L31 32 L19 43" fill="none" stroke="#fff" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/><circle cx="44" cy="41" r="5.5" fill="#3ddc84"/></svg>devctl<i>.local</i><span>every local service has an owner</span></div>
+    <span class="spacer"></span>
+    <input type="search" id="q" placeholder="Filter by project, domain, port, command…" aria-label="filter">
+    <span id="ts" data-tip="The page refreshes every 5 s; memory and CPU every 30 s.">loading…</span>
+  </div>
+  <nav id="tabs"></nav>
+</header>
+<main id="main"><div class="empty">loading…</div></main>
+<aside id="drawer" aria-label="details"></aside><dialog id="dlg"><div id="dlg-body"></div></dialog><div id="toast"></div>
+<script>
+const TOKEN="__TOKEN__";
+let S=null,U=null,TAB=location.hash.slice(1)||"overview";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const age=s=>s==null?"—":s>=86400?Math.floor(s/86400)+"d":s>=3600?Math.floor(s/3600)+"h":s>=60?Math.floor(s/60)+"m":s+"s";
+const mb=b=>b==null?"—":b>=1e9?(b/1e9).toFixed(1)+" GB":b>=1e6?(b/1e6).toFixed(0)+" MB":b>=1e3?(b/1e3).toFixed(0)+" KB":b+" B";
+const short=p=>String(p||"").replace(/^\/Users\/[^/]+/,"~").replace(/^~\/Documents\/src\//,"");
+
+const STATUS={active:["active","Something still owns it: a running agent session, a terminal, or a worktree that uses it."],
+idle:["idle","A shared service that no worktree is using right now. Harmless, but it costs memory."],
+orphan:["leftover","Whatever started it is gone: its folder was deleted, the agent session that started it ended, or it was detached from its terminal."],
+unknown:["unknown","devctl can't tell who owns it: a container started by hand, or a process outside your source folders."],
+off:["stopped","Configured but not running."]};
+const KIND={pod:"workspace pod",project:"project service",global:"global service",compose:"compose stack",container:"container",process:"process"};
+const KIND_TIP={pod:"A workspace (git worktree or any folder) has its own network space, reachable at <workspace>.<project>.<owner>.local. Its private services and background runs belong to it.",
+project:"One container shared by every worktree of this project, at <service>.<project>.<owner>.local.",
+global:"One container shared by every project on this Mac, at <service>.global.local.",
+compose:"A docker compose stack started outside devctl. devctl tracks it by the folder it was started from.",
+container:"A container started by hand (docker run), with no project recorded.",
+process:"A process running directly on the Mac, not in a container."};
+const TIPS={
+trace:"Show what this process is: full command, entry file, folder and git branch, ports, open project files, parent and child processes.",
+kill:"Stop this process and its children (SIGTERM, children first). Asks before doing it.",
+force:"Like kill, but sends SIGKILL to whatever is still running after 5 seconds.",
+stop:"Stop the container(s). They are kept, with their data, and can be started again.",
+compose:"Run 'docker compose stop' for this stack. Containers and volumes are kept.",
+down:"Remove this worktree's pod, its private services and background runs. Shared project/global services keep running.",
+sstop:"Stop this shared service for every worktree that uses it. Its data is kept.",
+sstart:"Start this shared service so worktrees can use it."};
+
+function toast(t){const e=$("toast");e.textContent=t;e.style.display="block";clearTimeout(e._t);e._t=setTimeout(()=>e.style.display="none",6500)}
+const st=s=>`<span class="st tip-l" data-tip="${esc(STATUS[s][1])}"><span class="dot d-${s}"></span>${STATUS[s][0]}</span>`;
+const B=(label,tip,attrs,cls="")=>`<button class="b ${cls}" data-tip="${esc(tip)}" ${attrs}>${label}</button>`;
+const link=(d,p)=>d?`<a href="http://${esc(d)}${p?":"+esc(p):""}" target="_blank" data-tip="Open http://${esc(d)}${p?":"+esc(p):""}">${esc(d)}${p?":"+esc(p):""}</a>`:"";
+const usage=r=>r.kind==="process"?{mem:r.detail.mem_bytes,cpu:r.detail.cpu_pct}:(U&&U.usage[r.id])?U.usage[r.id]:null;
+const owner=r=>[r.project,r.worktree].filter(Boolean).join(" / ");
+
+function where(r){
+  if(r.domain)return link(r.domain,(r.ports||[])[0]);
+  const ps=r.ports||[];if(!ps.length)return '<span class="mut">—</span>';
+  return ps.map(p=>{const [h,c]=String(p).split("->");return `<a href="http://localhost:${esc(h)}" target="_blank" class="mono"
+   data-tip="Published on localhost:${esc(h)}${c?" (container port "+esc(c)+")":""}. Anything on the Mac can collide with it.">:${esc(h)}${c&&c!==h?"→"+esc(c):""}</a>`}).join(" ");
+}
+function desc(r){const a=r.detail&&r.detail.auto_rule?`<span class="chip dim" data-tip="devctl registered this automatically when you ran it (rule ${esc(r.detail.known_as)}). An agent reviews it later: real name, description, localhost or namespace. CLI: devctl review">auto · to review</span>`:"";
+ return a+(r.description?`<div class="desc" data-tip="${esc(r.note_by==="config"?"Description from the service config":"Note by "+(r.note_by||"?"))}">“${esc(r.description)}”</div>`:"")}
+function noteBtn(r){return B("✎",r.description?"Edit or remove the note that describes what this is for. Notes survive restarts and are shown everywhere (CLI, report).":"Add a note describing what this is for, so you (and your agents) can identify it later.",
+  `data-act="note" data-id="${esc(r.kind==="process"?r.id.slice(4):r.id)}" data-text="${esc(r.note_by==="config"?"":(r.description||""))}"`,"icon")}
+function actions(r){
+  const n=noteBtn(r)+(["process","container","compose"].includes(r.kind)?B("⇄",(r.project?`Assigned to ${r.project}${r.detail.assigned_by?"":" (detected from its folder)"}. `:"")+"Assign this to a project (and optionally a workspace). Kept across restarts.",
+    `data-act="assign" data-id="${esc(r.kind==="process"?r.id.slice(4):r.id)}" data-project="${esc(r.detail.assigned_by?r.project:"")}" data-ws="${esc(r.detail.assigned_by?(r.worktree||""):"")}" data-label="${esc(r.kind==="process"?((r.detail.exe||"").split("/").pop()+" "+(r.detail.entry||"")):r.name)}"`,"icon"):"");
+  const app=(r.detail.net||{}).app,acc=r.detail.accepted;
+  const tid=esc(r.kind==="process"?r.id.slice(4):r.id);
+  const accB=["process","container","compose"].includes(r.kind)?(acc
+    ?B("un-accept",`Accepted${r.detail.was?" (devctl had said: "+r.detail.was+")":""}. Undo: devctl judges it again.`,`data-act="accept" data-id="${tid}" data-clear="1"`)
+    :(["orphan","unknown"].includes(r.status)||(r.detail.net||{}).unowned)?B("accept","You run this on purpose (e.g. something you set up with an agent). Files it under the Setup project: never a leftover again, localhost is fine. Stays visible, unlike ignore.",`data-act="accept" data-id="${tid}"`,"pri"):""):"";
+  if(r.kind==="process"){const pid=r.id.slice(4);
+    return n+accB+(app?B("ignore",`A desktop app (${app}). Hide it from devctl if no project depends on it.`,`data-act="ignore" data-pattern="${esc(app.replace(/\./g,"\\."))}"`):"")+B("trace",TIPS.trace,`data-act="trace" data-pid="${pid}"`)+B("kill",TIPS.kill,`data-act="kill" data-pid="${pid}"`,"danger")}
+  if(r.kind==="pod")return n+B("down",TIPS.down,`data-act="stop" data-id="${esc(r.id)}"`,"danger");
+  if(r.kind==="project")return n+B("stop",TIPS.sstop,`data-act="project-down" data-repo="${esc(r.project)}" data-svc="${esc(r.name)}"`,"danger");
+  if(r.kind==="global")return n+B("stop",TIPS.sstop,`data-act="global-down" data-svc="${esc(r.name)}"`,"danger");
+  return n+accB+B("stop",r.kind==="compose"?TIPS.compose:TIPS.stop,`data-act="stop" data-id="${esc(r.id)}"`,"danger");
+}
+const kname=r=>r.kind==="process"?(r.detail.exe||"").split("/").pop():r.name;
+// a path that fits: keep its start and its last segments, drop the middle
+function midTrunc(p,n=70){p=short(p);if(p.length<=n||!/^[~\/.]|\//.test(p))return p;
+  const parts=p.split("/");let tail=parts.pop();if(tail.length>n-2)return "…"+tail.slice(-(n-1));
+  while(parts.length&&(parts[parts.length-1]+"/"+tail).length<n*.55)tail=parts.pop()+"/"+tail;
+  let head="";for(const x of parts){if((head+x+"/").length+tail.length+2>n)break;head+=x+"/"}return head+"…/"+tail}
+function subOf(r){const d=r.detail||{};
+  if(r.kind==="process"){const e=d.entry||d.command||"";return d.cwd&&d.cwd!=="/"&&!e.startsWith("/")&&!e.startsWith("~")?e+"  ·  "+short(d.cwd):e}
+  if(r.kind==="pod")return (d.members||[]).filter(m=>m.kind!=="forward").map(m=>m.kind==="run"?"▶ "+(m.cmd||m.name):m.service).join(" · ");
+  return d.image||""}
+function primary(r){const d=r.detail||{},tid=esc(r.kind==="process"?r.id.slice(4):r.id);
+  if(r.status==="orphan")return r.kind==="process"?B("kill",TIPS.kill,`data-act="kill" data-pid="${tid}"`,"danger"):B("stop",TIPS.stop,`data-act="stop" data-id="${esc(r.id)}"`,"danger");
+  if(r.status==="unknown"&&!d.accepted&&["process","container","compose"].includes(r.kind))return B("accept","You run this on purpose: file it under the Setup project. Never a leftover again; localhost is fine.",`data-act="accept" data-id="${tid}"`,"pri");
+  return ""}
+function row(r,o={}){const d=r.detail||{},u=usage(r),sub=subOf(r),wh=where(r);
+  const sw=r.status!=="active"?`<b class="s-${r.status}">${STATUS[r.status][0]}</b> · `:"";
+  return `<div class="r ${OPEN===r.id?"sel":""}" data-open="${esc(r.id)}">
+  <span class="dot d-${r.status}" title="${esc(STATUS[r.status][0])}"></span>
+  <div class="r-main"><div class="r-top"><span class="nm ell" title="${esc(kname(r))}">${esc(kname(r))}</span><span class="kind">${KIND[r.kind]}</span>
+    ${o.owner!==false&&owner(r)?`<span class="chip dim ell" title="${esc(owner(r))}">${esc(owner(r))}</span>`:""}
+    ${d.auto_rule?'<span class="chip dim" title="Registered automatically; an agent reviews it later (devctl review)">auto</span>':""}</div>
+   ${sub?`<div class="r-sub mono ell ${/^[~\/]/.test(short(sub))?"rtl":""}" title="${esc(short(sub))}">&lrm;${esc(midTrunc(sub,90))}&lrm;</div>`:""}
+   ${r.description?`<div class="r-desc ell" title="${esc(r.description)}">“${esc(r.description)}”</div>`:""}
+   ${o.why===false?"":`<div class="r-why ell" title="${esc(r.reason)}">${sw}${esc(r.reason)}</div>`}
+   ${o.extra||""}
+   <div class="r-meta"><span class="m-where">${wh}</span>${u?`<span>${mb(u.mem)}</span>`:""}<span>${age(r.age_s)}</span></div></div>
+  <div class="r-where ell">${wh}</div>
+  <div class="r-num">${u?`${mb(u.mem)}<span class="mut"> · ${u.cpu??0}%</span>`:'<span class="mut">…</span>'}</div>
+  <div class="r-num mut">${age(r.age_s)}</div>
+  <div class="r-act">${primary(r)}<span class="chev" aria-hidden="true">›</span></div></div>`}
+const HEAD=`<div class="r head"><span></span><div>what</div><div>where</div><div style="text-align:right">memory · cpu</div><div style="text-align:right">age</div><div></div></div>`;
+const list=(rs,empty="Nothing here.")=>`<div class="rows">${rs.length?HEAD+rs.map(r=>row(r)).join(""):`<div class="empty">${empty}</div>`}</div>`;
+const flat=(rs,o={})=>`<div class="rows flat">${rs.map(r=>row(r,{owner:false,...o})).join("")}</div>`;
+
+/* ---------- detail drawer */
+let RID={},OPEN=null;
+function drawerHTML(r){
+  if(!r)return `<div class="dh"><div style="flex:1"><h2>Gone</h2><div class="mut">It is no longer running.</div></div>${B("✕","Close (Esc)",'data-act="drawer-close"',"icon")}</div>`;
+  const d=r.detail||{},u=usage(r),mem=(d.members||[]).filter(m=>m.kind!=="forward");
+  const kv=(k,v)=>v?`<dt>${k}</dt><dd>${v}</dd>`:"";
+  const ports=(r.ports||[]).map(p=>{const [h]=String(p).split("->");return `<a class="mono" target="_blank" href="http://localhost:${esc(h)}">:${esc(p)}</a>`}).join(" ");
+  return `<div class="dh"><span class="dot d-${r.status}" style="margin-top:9px"></span><div style="flex:1;min-width:0">
+    <h2>${esc(kname(r))}</h2><div class="mut" style="font-size:13px">${KIND[r.kind]} · ${STATUS[r.status][0]}${owner(r)?" · "+esc(owner(r)):""}</div></div>
+    ${B("✕","Close (Esc)",'data-act="drawer-close"',"icon")}</div>
+  <div class="db"><dl class="kv">
+   ${kv("why",esc(r.reason))}
+   ${kv("note",r.description?`<i>“${esc(r.description)}”</i> <span class="mut">${esc(r.note_by||"")}</span>`:"")}
+   ${kv("domain",r.domain?link(r.domain,(r.ports||[])[0]):"")}${kv("ports",ports)}
+   ${kv("network",d.net&&d.net.fix?esc(d.net.fix):"")}
+   ${kv("usage",u?`${mb(u.mem)} · ${u.cpu??0}% CPU`:"")}${kv("age",age(r.age_s))}
+   ${kv("command",d.command?`<code>${esc(d.command)}</code>`:"")}
+   ${kv("entry",d.entry&&d.entry!==d.command?`<code>${esc(d.entry)}</code>`:"")}
+   ${kv("folder",d.cwd?`<code>${esc(d.cwd)}</code>`:"")}
+   ${kv("image",d.image?`<code>${esc(d.image)}</code>`:"")}
+   ${kv(r.kind==="process"?"pid":"id",`<code>${esc(r.kind==="process"?r.id.slice(4):r.id)}</code>`)}
+   ${kv("started by",d.agent_pid?`${esc(d.agent||"agent")} session ${d.agent_pid}`:d.tty?"terminal "+esc(d.tty):"")}
+   ${kv("launchers",(d.launchers||[]).length?d.launchers.slice(0,4).map(x=>`<div><code>${esc(x)}</code></div>`).join(""):"")}
+   ${kv("members",mem.map(m=>m.kind==="run"?`<div>▶ <code>${esc(m.cmd||m.name)}</code></div>`:`<div>${esc(m.service)} ${link(m.domain,(m.ports||[])[0])}</div>`).join(""))}
+   ${kv("used by",(d.used_by||[]).map(esc).join(", "))}
+   ${kv("containers",(d.containers||[]).map(x=>`<div><code>${esc(x)}</code></div>`).join(""))}
+  </dl></div><div class="da">${actions(r)}</div>`}
+function renderDrawer(){const dr=$("drawer");if(!OPEN){dr.classList.remove("on");return}
+  const h=drawerHTML(RID[OPEN]);if(h!==dr._h&&!dr.querySelector("[data-tip]:hover")){dr.innerHTML=h;dr._h=h}dr.classList.add("on")}
+function openDrawer(id){OPEN=id;renderDrawer();document.querySelectorAll(".r.sel").forEach(e=>e.classList.remove("sel"));
+  document.querySelectorAll(`.r[data-open="${CSS.escape(id)}"]`).forEach(e=>e.classList.add("sel"))}
+function closeDrawer(){OPEN=null;renderDrawer();document.querySelectorAll(".r.sel").forEach(e=>e.classList.remove("sel"))}
+
+/* ---------- data helpers */
+const Q=()=>$("q").value.trim().toLowerCase();
+const match=x=>!Q()||JSON.stringify(x).toLowerCase().includes(Q());
+const all=()=>S.resources.filter(match);
+const byStatus=s=>all().filter(r=>r.status===s);
+
+/* ---------- tabs */
+const OUTSIDE=()=>S.resources.filter(r=>(r.detail.net||{}).scope==="outside");
+const TABS=[["overview","Overview",()=>null],
+ ["projects","Projects",()=>OUTSIDE().length||null,"unk"],
+ ["leftovers","Leftovers",()=>S.counts.orphan,"bad"],
+ ["containers","Containers",()=>S.resources.filter(r=>r.kind!=="process").length],
+ ["processes","Mac processes",()=>S.resources.filter(r=>r.kind==="process").length],
+ ["domains","Domains",()=>domains().length],["help","Help",()=>null]];
+const TAB_TIP={overview:"Projects, their worktrees and shared services, at a glance.",
+projects:"Manage projects and see each one's domain namespace. The badge counts things reachable only on localhost, outside their owner's domain.",
+leftovers:"Things still running whose owner is gone, plus things nobody claims.",
+containers:"Everything running in Docker / OrbStack: worktree pods, shared services, compose stacks, plain containers.",
+processes:"Processes running directly on the Mac (not in containers) that belong to a project or listen on a port.",
+domains:"Every *.local domain devctl manages and who owns it.",help:"What everything on this page means, and the matching CLI commands."};
+function renderTabs(){$("tabs").innerHTML=TABS.map(([k,l,n,c])=>{const v=n();
+ return `<button class="tab ${k===TAB?"on":""}" data-tab="${k}" title="${esc(TAB_TIP[k])}">${l}${v!=null?`<span class="n ${c&&v?c:""}">${v}</span>`:""}</button>`}).join("")}
+
+/* ---------- overview */
+function kpis(){
+  const c=S.counts,s=U&&U.summary;
+  const k=(v,l,tip,cls="",tab="")=>`<div class="kpi ${cls}" data-tip="${esc(tip)}">${tab?`<button data-tab="${tab}">`:"<div>"}<div class="v">${v}</div><div class="l">${l}</div>${tab?"</button>":"</div>"}</div>`;
+  return `<div class="kpis">
+  ${k(c.active,"active","Resources whose owner is still around.","","containers")}
+  ${k(c.orphan,"leftovers",STATUS.orphan[1],c.orphan?"bad":"","leftovers")}
+  ${k(c.unknown,"without owner",STATUS.unknown[1],c.unknown?"unk":"","leftovers")}
+  ${k(s?mb(s.containers_mem_bytes):"…","container memory","Memory used by all dev containers right now (docker stats).")}
+  ${k(s?mb(s.processes_mem_bytes):"…","Mac process memory","Memory used by the project processes running on the Mac.")}
+  ${k(s?mb(s.docker_disk_bytes):"…",s?`docker disk · ${mb(s.docker_reclaimable_bytes)} reclaimable`:"docker disk","Images, containers, volumes and build cache. Reclaimable space can be freed with docker system prune.")}
+  </div>`;
+}
+function projRes(p){return S.resources.filter(r=>r.project===p.name)}
+function projectCard(p){
+  const rs=projRes(p),cfg=p.config,mem=U&&U.projects[p.name];
+  const shared=cfg?cfg.services.filter(s=>s.scope==="project"):[];
+  const running=Object.fromEntries(p.shared.map(r=>[r.name,r]));
+  const extra=p.shared.filter(r=>!shared.find(s=>s.name===r.name));
+  const procs=rs.filter(r=>r.kind==="process"),unmanaged=rs.filter(r=>["compose","container"].includes(r.kind));
+  const bad=rs.some(r=>r.status==="orphan");
+  const svcRow=(s,r)=>`<div class="svc">${st(r?r.status:"off")}<span class="nm">${esc(s.name)}</span>${link(s.domain,(s.ports||[])[0])}
+    <span class="mut">${r?esc(r.reason):"not running"}</span><span class="spacer"></span>
+    ${r?B("stop",TIPS.sstop,`data-act="project-down" data-repo="${esc(p.name)}" data-svc="${esc(s.name)}"`,"danger")
+       :B("start",TIPS.sstart,`data-act="project-up" data-repo="${esc(p.name)}" data-svc="${esc(s.name)}"`)}</div>`;
+  const wt=w=>{const pod=w.pod,m=pod?pod.detail.members:[],s=!w.exists?"orphan":pod?pod.status:"off";
+    return `<div class="wt"><div class="top">${st(s)}<span class="spacer"></span>${pod?B("down",TIPS.down,`data-act="stop" data-id="${esc(pod.id)}"`,"danger"):""}</div>
+    <div style="margin-top:6px"><b>${esc(w.worktree)}</b></div><div>${w.domain?link(w.domain):'<span class="mut">no domain claimed</span>'}</div>
+    <div class="meta">${w.profile?`<span class="chip dim" data-tip="Profile: the set of services this worktree runs.">profile ${esc(w.profile)}</span>`:""}
+    ${!w.exists?'<span class="chip" data-tip="The worktree folder no longer exists.">folder deleted</span>':""}
+    ${m.filter(x=>x.kind==="wt-service").map(x=>`<span class="chip"><span class="sc-worktree">●</span>${esc(x.service)}</span>`).join("")}
+    ${m.filter(x=>x.kind==="run").map(x=>`<span class="chip" data-tip="${esc(x.cmd||"")}">▶ run</span>`).join("")}
+    ${!pod&&w.exists?'<span class="chip dim">not running</span>':""}</div></div>`};
+  return `<section class="card ${bad?"warn":""}">
+  <div class="card-h"><h2>${esc(p.name)}</h2>
+   ${cfg?`<span class="chip dim" data-tip="${esc(cfg.file)}">configured</span>`:`<span class="chip dim" data-tip="No ~/.config/devctl/projects/${esc(p.name)}.toml yet. Ask your coding agent to set up devctl for this project.">no devctl config</span>`}
+   <span class="spacer"></span>${mem!=null?`<span class="mut" data-tip="Memory of everything this project runs (containers + Mac processes).">${mb(mem)}</span>`:""}</div>
+  ${p.description?`<div class="desc" style="margin-top:4px">${esc(p.description)}</div>`:""}
+  ${(p.paths||[]).length?`<div style="margin-top:6px">${p.paths.map(x=>`<span class="chip dim path" title="${esc(x)}">📁 ${esc(midTrunc(x,60))}</span>`).join("")}</div>`:""}
+  ${cfg&&Object.keys(cfg.profiles).length?`<div style="margin-top:8px">${Object.entries(cfg.profiles).map(([k,v])=>
+    `<span class="chip dim" data-tip="Profile ${esc(k)}: ${esc(v.join(", "))}${k===cfg.default_profile?" (default)":""}">${k===cfg.default_profile?"★ ":""}${esc(k)}</span>`).join("")}</div>`:""}
+  ${shared.length||extra.length?`<h3>shared by all worktrees <span class="q" data-tip="${esc(KIND_TIP.project)}">?</span></h3>
+    ${shared.map(s=>svcRow(s,running[s.name])).join("")}${extra.map(r=>svcRow({name:r.name,domain:r.domain,ports:r.ports},r)).join("")}`:""}
+  ${p.worktrees.length?`<h3>workspaces <span class="q" data-tip="${esc(KIND_TIP.pod)}">?</span></h3><div class="wts">${p.worktrees.map(wt).join("")}</div>`:""}
+  ${procs.length?`<h3>on the Mac <span class="q" data-tip="${esc(KIND_TIP.process)}">?</span></h3>${flat(procs)}`:""}
+  ${unmanaged.length?`<h3>not managed by devctl <span class="q" data-tip="${esc(KIND_TIP.compose)}">?</span></h3>${flat(unmanaged)}`:""}
+  </section>`;
+}
+const mini=r=>row(r);
+function attention(){
+  const left=byStatus("orphan"),unk=byStatus("unknown"),idle=byStatus("idle");
+  const n=left.length+unk.length+idle.length;
+  return `<section class="card side-att ${left.length?"warn":""}"><div class="card-h"><h2>Needs attention</h2>
+   <span class="q" data-tip="Leftovers, things without an owner and idle shared services. Everything else is accounted for.">?</span><span class="spacer"></span>
+   ${n?B("open tab","Open the Leftovers tab with the full details",'data-tab="leftovers"'):""}</div>
+   ${n?`${left.length?`<h3>leftovers</h3>${flat(left,{owner:true})}`:""}${unk.length?`<h3>without an owner</h3>${flat(unk,{owner:true})}`:""}
+   ${idle.length?`<h3>idle shared services</h3>${flat(idle,{owner:true})}`:""}`
+   :`<div class="empty">All clear: everything running has an owner.</div>`}</section>`}
+function overview(){
+  const ps=S.projects.filter(match);
+  return kpis()+`<div class="ov"><div class="ov-main"><div class="card-h" style="margin-bottom:12px"><h2>Projects</h2>
+   <span class="q" data-tip="A project groups workspaces (git worktrees or folders), shared services and processes. Processes are attributed by folder, or by assigning them with ⇄.">?</span>
+   <span class="spacer"></span>${B("+ new project","Create a project, optionally with folders: anything running under them is attributed to it.",'data-act="new-project"',"pri")}</div>${ps.length?`<div class="cols">${ps.map(projectCard).join("")}</div>`
+   :`<div class="card empty">No projects ${Q()?"match":"yet"}. Ask your coding agent to “set up devctl for this project” in a repo.</div>`}</div>
+   <aside class="ov-side">${attention()}${globalCard()}</aside></div>`;
+}
+let PONLY=false;
+const scopeOf=r=>(r.detail.net||{}).scope||"none";
+function nsMeter(rs){const a=rs.filter(r=>scopeOf(r)==="namespaced").length,b=rs.filter(r=>scopeOf(r)==="outside").length;
+  if(!a&&!b)return '<span class="mut" data-tip="Nothing of this project listens on a port right now.">nothing reachable</span>';
+  const pc=Math.round(100*a/(a+b));
+  return `<span data-tip="${a} on an owner-named domain, ${b} only on localhost. Ideally everything a project runs answers on its own domain."><span class="meter ${pc<50?"low":pc<100?"mid":""}"><i style="width:${pc}%"></i></span> ${pc}% in namespace</span>`}
+function outRow(r){const n=r.detail.net;
+  return `<div class="out"><div class="rows flat">${row(r,{owner:false,why:false,extra:`${n.expected?`<div class="r-why ell">expected on <code>*.${esc(n.expected)}</code></div>`:""}<div class="fix"><b>fix:</b> ${esc(n.fix)}</div>`})}</div></div>`}
+function nsTree(p){
+  const cfg=p.config,shared=cfg?cfg.services.filter(s=>s.scope==="project"):[],run=Object.fromEntries(p.shared.map(r=>[r.name,r]));
+  const extra=p.shared.filter(r=>!shared.find(s=>s.name===r.name));
+  const rows=[`<div class="row">🌐 <b>${esc(p.ns||p.name+".local")}</b>${p.owner?`<span class="chip dim" data-tip="Owner, from the folder under your source root or the git remote. Change it in edit.">👤 ${esc(p.owner)}</span>`:`<span class="chip dim" data-tip="No owner detected: domains have no owner level. Set one in edit.">no owner</span>`}<span class="mut" data-tip="${esc(KIND_TIP.project)}">shared by all workspaces</span></div>`];
+  for(const s of [...shared,...extra.map(r=>({name:r.name,domain:r.domain,ports:r.ports}))]){const r=run[s.name];
+    rows.push(`<div class="row l1"><span class="tw">├</span>${st(r?r.status:"off")}${link(s.domain,(s.ports||[])[0])}<span class="spacer"></span>
+     ${r?B("stop",TIPS.sstop,`data-act="project-down" data-repo="${esc(p.name)}" data-svc="${esc(s.name)}"`,"danger"):B("start",TIPS.sstart,`data-act="project-up" data-repo="${esc(p.name)}" data-svc="${esc(s.name)}"`)}</div>`)}
+  if(!shared.length&&!extra.length)rows.push(`<div class="row l1 mut">no shared services</div>`);
+  for(const w of p.worktrees){const pod=w.pod,m=pod?pod.detail.members:[],s=!w.exists?"orphan":pod?pod.status:"off";
+    rows.push(`<div class="row">🗂 ${st(s)}<b>${w.domain?esc(w.domain):esc(w.worktree)+" (no domain)"}</b><span class="mut mono ell" title="${esc(w.path||"")}">${esc(midTrunc(w.path||"",48))}</span><span class="spacer"></span>
+      ${pod?B("down",TIPS.down,`data-act="stop" data-id="${esc(pod.id)}"`,"danger"):""}</div>`);
+    for(const x of m.filter(x=>x.kind!=="forward"))rows.push(`<div class="row l2"><span class="tw">└</span>${x.kind==="run"
+      ?`▶ <code data-tip="Background run in this workspace (devctl exec -d)">${esc(x.cmd||x.name)}</code>${x.description?`<i class="mut">“${esc(x.description)}”</i>`:""}`
+      :`<span class="sc-worktree">●</span>${link(x.domain,(x.ports||[])[0])}`}</div>`)}
+  if(!p.worktrees.length)rows.push(`<div class="row mut">no workspaces yet: run <code>devctl up</code> in a folder of this project</div>`);
+  return `<div class="ns">${rows.join("")}</div>`}
+function projectPanel(p){
+  const rs=projRes(p),meta=p.meta||{origin:"unknown",domains:"required",configured:false};
+  const out=rs.filter(r=>scopeOf(r)==="outside"),host=rs.filter(r=>scopeOf(r)==="host"),inside=rs.filter(r=>scopeOf(r)==="namespaced");
+  const quiet=rs.filter(r=>scopeOf(r)==="none"),mem=U&&U.projects[p.name];
+  if(PONLY&&!out.length)return "";
+  const origin=meta.origin==="agent"?`<span class="chip agent" data-tip="Created by an agent (${esc(meta.created_by||"")}).">🤖 by ${esc((meta.created_by||"agent").split(":")[0])}</span>`
+    :meta.origin==="user"?`<span class="chip user" data-tip="Created by you (${esc(meta.created_by||"")}).">✋ manual</span>`
+    :`<span class="chip dim" data-tip="Created before devctl recorded who makes projects, or detected from a folder.">origin unknown</span>`;
+  const setupChip=meta.setup?`<span class="chip agent" data-tip="Setup project: things you run on purpose. Never leftovers; localhost is fine.">⚙ setup</span>`:"";
+  const pol=meta.domains==="optional"
+    ?`<span class="chip dim" data-tip="Domain policy: optional. Mac processes of this project may run on localhost without being flagged (typical for projects you create by hand to group Mac processes). Containers are still expected on domains.">domains optional</span>`
+    :`<span class="chip dim" data-tip="Domain policy: required. Everything this project runs should answer on its own domain; anything only on localhost is flagged.">domains required</span>`;
+  return `<section class="card ${out.length?"":""}"><div class="card-h"><h2>${esc(p.name)}</h2>${setupChip}${origin}${pol}
+   ${meta.configured?"":`<span class="chip dim" data-tip="Detected from a folder; no project file yet.">no config</span>`}
+   <span class="spacer"></span>${nsMeter(rs)}${mem!=null?`<span class="mut">${mb(mem)}</span>`:""}
+   ${B("edit","Edit the description, folders and domain policy of this project.",`data-act="edit-project" data-name="${esc(p.name)}"`)}
+   ${meta.configured?B("delete","Delete this project's devctl config (services, profiles, folders). Running things are not stopped.",`data-act="delete-project" data-name="${esc(p.name)}"`,"danger"):""}</div>
+   ${p.description?`<div class="desc">${esc(p.description)}</div>`:""}
+   ${(p.paths||[]).length?`<div style="margin-top:6px">${p.paths.map(x=>`<span class="chip dim path" title="${esc(x)}">📁 ${esc(midTrunc(x,60))}</span>`).join("")}</div>`:""}
+   <div class="pgrid"><div><h3>domain namespace <span class="q" data-tip="Every domain this project owns: shared services at <service>.<project>.<owner>.local, and each workspace at <workspace>.<project>.<owner>.local with its own services and runs.">?</span></h3>${nsTree(p)}</div>
+   <div><h3>outside the namespace <span class="q" data-tip="Things of this project reachable only on localhost: nobody can tell from the address who they belong to, and they can collide with other projects' ports. Each one says how to bring it under a domain.">?</span></h3>
+    ${out.length?out.map(outRow).join(""):`<div class="out ok">✓ ${inside.length?"everything reachable answers on its domain":host.length?"nothing flagged":"nothing on localhost"}</div>`}
+    ${host.length?`<h3>on localhost, as allowed <span class="q" data-tip="Mac processes of a project whose domain policy is optional. Not a problem.">?</span></h3>${flat(host)}`:""}
+    ${quiet.length?`<details style="margin-top:10px"><summary class="mut">${quiet.length} without ports</summary>${flat(quiet)}</details>`:""}</div></div>
+   </section>`}
+function projectsTab(){
+  const ps=S.projects.filter(match),out=OUTSIDE();
+  const una=S.resources.filter(r=>!r.project&&scopeOf(r)==="outside").filter(match);
+  const cnt=k=>S.resources.filter(r=>scopeOf(r)===k).length;
+  return `<section class="card"><div class="toolbar"><h2>Projects</h2>
+   <span class="mut">${S.projects.length} project(s) · ${cnt("namespaced")} on a domain · <b style="color:var(--unk)">${out.length}</b> only on localhost · ${cnt("host")} allowed on localhost</span>
+   <span class="spacer"></span><label class="mut" data-tip="Hide projects where everything is in its namespace."><input type="checkbox" id="ponly" ${PONLY?"checked":""}> only problems</label>
+   ${B("+ new project","Create a project, optionally with folders and a domain policy. Projects you create by hand default to 'domains optional' (for Mac processes).",'data-act="new-project"',"pri")}</div>
+   <p class="mut" style="margin:8px 0 0">Ideally everything a project runs answers on its own domain (<code>&lt;workspace&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>, <code>&lt;service&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>). Anything only on <code>localhost</code> is flagged with a fix, unless it's a Mac process in a project whose domain policy is optional.</p></section>
+   <div style="display:grid;gap:18px;margin-top:18px">${ps.map(projectPanel).join("")||(PONLY?"":`<div class="card empty">No projects ${Q()?"match":"yet"}.</div>`)}
+   ${una.length?`<section class="card"><div class="card-h"><h2>Not attributed</h2><span class="q" data-tip="Listening on localhost and not attributed to any project. Assign them (⇄) to a project, or hide desktop apps with 'ignore'.">?</span></div>${una.map(outRow).join("")}</section>`:""}</div>`}
+function editProjectForm(name){const p=S.projects.find(x=>x.name===name)||{},meta=p.meta||{};
+  form(`Edit <code>${esc(name)}</code>`,`
+   <label>description<input name="desc" value="${esc(p.description||"")}"></label>
+   <label>domain policy<select name="domains">
+     <option value="required" ${meta.domains!=="optional"?"selected":""}>required: flag anything only on localhost</option>
+     <option value="optional" ${meta.domains==="optional"?"selected":""}>optional: Mac processes may use localhost</option></select></label>
+   ${(p.paths||[]).length?`<fieldset style="border:0;padding:0;margin:0"><legend style="font-weight:500">folders (untick to remove)</legend>${p.paths.map((x,i)=>`<label style="display:flex;gap:8px;font-weight:400"><input type="checkbox" name="keep${i}" checked> <code>${esc(short(x))}</code></label>`).join("")}</fieldset>`:""}
+   <label>add folders <span class="mut">(comma separated)</span><input name="add" placeholder="~/path/to/folder"></label>`,
+   f=>post({op:"project-edit",name,desc:f.desc.trim(),domains:f.domains,add:f.add,remove:(p.paths||[]).filter((x,i)=>!f["keep"+i])}))}
+function globalCard(){const g=S.global;if(!g.config.length&&!g.running.length)return "";
+  const run=Object.fromEntries(g.running.map(r=>[r.name,r]));
+  return `<section class="card"><div class="card-h"><h2>Global services</h2><span class="q" data-tip="${esc(KIND_TIP.global)}">?</span></div>
+  ${g.config.map(s=>{const r=run[s.name];return `<div class="svc">${st(r?r.status:"off")}<span class="nm">${esc(s.name)}</span>${link(s.domain,s.ports[0])}
+  <span class="mut">${r?esc(r.reason):"not running"}</span><span class="spacer"></span>${r?B("stop",TIPS.sstop,`data-act="global-down" data-svc="${esc(s.name)}"`,"danger")
+  :B("start",TIPS.sstart,`data-act="global-up" data-svc="${esc(s.name)}"`)}</div>`}).join("")}</section>`}
+
+/* ---------- other tabs */
+const section=(title,tip,body)=>`<div><div class="card-h" style="margin-bottom:10px"><h2>${title}</h2>${tip?`<span class="q" data-tip="${esc(tip)}">?</span>`:""}</div>${body}</div>`;
+function leftovers(){
+  return `<p class="lead">Leftovers keep using ports, memory and disk after the work that started them is over. Check them with <b>trace</b>, then stop or kill what you don't need.</p>
+  ${section("Leftovers",STATUS.orphan[1],list(byStatus("orphan"),"No leftovers. 🎉"))}
+  ${section("Without an owner",STATUS.unknown[1],list(byStatus("unknown"),"Everything running has an owner."))}
+  ${section("Idle shared services",STATUS.idle[1],list(byStatus("idle"),"No idle shared services."))}`;
+}
+function containers(){
+  const rs=all().filter(r=>r.kind!=="process"),k=x=>rs.filter(r=>r.kind===x);
+  return `<p class="lead">Everything running in Docker / OrbStack. devctl-managed containers have a domain naming their owner. Compose stacks and plain containers publish ports on localhost.</p>
+  ${section("Workspace pods",KIND_TIP.pod,list(k("pod"),"No workspace pods. Run <code>devctl up</code> in a project folder or worktree."))}
+  ${section("Shared services",KIND_TIP.project+" "+KIND_TIP.global,list([...k("project"),...k("global")],"No shared services running."))}
+  ${section("Compose stacks",KIND_TIP.compose,list(k("compose"),"No compose stacks running."))}
+  ${section("Plain containers",KIND_TIP.container,list(k("container"),"No plain containers running."))}`;
+}
+function processes(){
+  const rs=all().filter(r=>r.kind==="process");
+  const groups={};rs.forEach(r=>(groups[r.project||"(no project)"]??=[]).push(r));
+  return `<p class="lead">Processes running directly on the Mac (not in containers) that live in your source folders, were started by a coding agent, or are dev runtimes listening on a port.
+  Editor and agent helpers (language servers, MCP servers) are hidden.</p>
+  ${rs.length?Object.entries(groups).sort().map(([g,x])=>section(esc(g),"",list(x))).join(""):`<div class="rows"><div class="empty">No project processes running on the Mac.</div></div>`}`;
+}
+function domains(){
+  const rows=[];
+  S.projects.forEach(p=>{p.worktrees.forEach(w=>w.domain&&rows.push({domain:w.domain,type:"worktree",owner:p.name+" / "+w.worktree,
+    state:!w.exists?"orphan":w.pod?w.pod.status:"off",note:!w.exists?"folder deleted":w.pod?"pod running":"claimed, pod not running"}));
+   p.worktrees.forEach(w=>w.pod&&w.pod.detail.members.filter(m=>m.kind==="wt-service").forEach(m=>rows.push({domain:m.domain,type:"worktree service",
+    owner:p.name+" / "+w.worktree,state:w.pod.status,note:m.service,port:(m.ports||[])[0]})));
+   p.shared.forEach(r=>rows.push({domain:r.domain,type:"project service",owner:p.name,state:r.status,note:r.reason,port:(r.ports||[])[0]}))});
+  S.global.running.forEach(r=>rows.push({domain:r.domain,type:"global service",owner:"everyone",state:r.status,note:r.reason,port:(r.ports||[])[0]}));
+  return rows;
+}
+function domainsTab(){const rows=domains().filter(match).sort((a,b)=>a.domain.localeCompare(b.domain));
+  return `<p class="lead">Every <code>*.local</code> name devctl manages. Worktree domains are claimed with <code>devctl up --domain</code> and checked for collisions. Service domains derive from their owner.</p>
+  <div class="rows" style="overflow-x:auto">${rows.length?`<table class="resp"><thead><tr><th>domain</th><th>type</th><th>owner</th><th>state</th><th>note</th></tr></thead>
+  ${rows.map(r=>`<tr><td>${link(r.domain,r.port)}</td><td>${esc(r.type)}</td><td>${esc(r.owner)}</td><td>${st(r.state)}</td><td class="mut">${esc(r.note)}</td></tr>`).join("")}</table>`
+  :'<div class="empty">No domains claimed yet.</div>'}</div>`}
+function help(){return `<div class="help">
+<section class="card"><h2>Statuses</h2><dl style="margin-top:12px">
+${Object.entries(STATUS).map(([k,[l,t]])=>`<dt><span class="st"><span class="dot d-${k}"></span>${l}</span></dt><dd>${esc(t)}</dd>`).join("")}</dl></section>
+<section class="card"><h2>Buttons</h2><dl style="margin-top:12px">
+<dt>trace</dt><dd>${TIPS.trace}</dd><dt>kill</dt><dd>${TIPS.kill}</dd><dt>force kill</dt><dd>${TIPS.force}</dd>
+<dt>stop</dt><dd>${TIPS.stop} On a compose stack it runs <code>docker compose stop</code>. On a shared service, every worktree using it loses it.</dd>
+<dt>down</dt><dd>${TIPS.down}</dd><dt>start</dt><dd>${TIPS.sstart}</dd>
+<dt>⇄</dt><dd>Assign a process or container to a project (and workspace). Use it for things devctl can't attribute by folder.</dd>
+<dt>+ new project</dt><dd>Create a project, optionally with folders; anything running under them is attributed to it.</dd>
+<dt>Projects tab</dt><dd>Each project's domain namespace (shared services at <code>&lt;svc&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>, workspaces at <code>&lt;workspace&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>) and what runs <i>outside</i> it, only on localhost, with a fix for each. 🤖 = created by an agent, ✋ = created by you.</dd>
+<dt>domain policy</dt><dd><b>required</b> (default for projects an agent creates): anything only on localhost is flagged. <b>optional</b> (default for projects you create): Mac processes may use localhost, e.g. a project that groups your own scripts.</dd>
+<dt>accept</dt><dd>“I run this on purpose.” Files it under the <b>setup</b> project: never reported as a leftover, localhost is fine, still visible. For things like Ollama or tools you set up with an agent. <code>devctl accept PID|:PORT|ID</code>; undo with <i>un-accept</i>.</dd>
+<dt>ignore</dt><dd>Shown on desktop apps (Ollama, …): hides them from devctl if no project depends on them. Undo with <code>devctl ignore PATTERN --remove</code>.</dd>
+<dt>✎</dt><dd>Add or edit a note describing what something is for (empty removes it).</dd>
+<dt>review</dt><dd>Jumps to the Leftovers tab.</dd></dl>
+<p class="mut" style="margin-bottom:0">Every action asks for confirmation first. Hover anything with a dotted <span class="q">?</span> or a button to see what it does.</p></section>
+<section class="card"><h2>Scopes and domains</h2><dl style="margin-top:12px">
+<dt><span class="sc-worktree">●</span> worktree</dt><dd>Private to one workspace (worktree or folder): <code>&lt;svc&gt;.&lt;workspace&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>. Databases, caches, anything a branch could break.</dd>
+<dt><span class="sc-project">●</span> project</dt><dd>One per project (repo name), shared by its worktrees: <code>&lt;svc&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>, e.g. <code>floci.api.acme.local</code>. The owner comes from the folder under your source root (acme, globex, your-name…) or the git remote.</dd>
+<dt><span class="sc-global">●</span> global</dt><dd>One per Mac, shared by all projects: <code>&lt;svc&gt;.global.local</code>.</dd>
+<dt>pod</dt><dd>The workspace itself (a git worktree <i>or any folder</i>): <code>&lt;workspace&gt;.&lt;project&gt;.&lt;owner&gt;.local</code>, e.g. <code>feat-a.api.acme.local</code>. Servers started with <code>devctl exec -d</code> answer there.</dd>
+<dt>✎ note</dt><dd>A short description of what something is for. Survives restarts; shown in the CLI, this page and the report.</dd></dl>
+<p class="mut" style="margin-bottom:0">Apps find services through <code>DEVCTL_&lt;SVC&gt;=host:port</code> env vars, or templates like <code>DATABASE_URL = "postgres://u@\${postgres}/db"</code>.</p></section>
+<section class="card"><h2>Tabs</h2><dl style="margin-top:12px">${TABS.map(([k,l])=>`<dt>${l}</dt><dd>${esc(TAB_TIP[k])}</dd>`).join("")}</dl></section>
+<section class="card"><h2>CLI cheat sheet</h2>
+<pre>devctl context            # where am I: domain, profile, services
+devctl up [--domain D]    # start this worktree's services
+devctl exec -d -- CMD     # run a server at &lt;workspace&gt;.&lt;project&gt;.&lt;owner&gt;.local
+devctl down               # remove this worktree's pod
+devctl ls / ps            # everything running / Mac processes
+devctl trace :3000        # who is using port 3000?
+devctl ports              # every listening port and its owner
+devctl top                # live CPU / memory of dev resources
+devctl pgrep uvicorn -l   # find by command, project, note…
+devctl tree --project X   # process trees
+devctl note :3000 "…"     # describe what something is for
+devctl namespace          # what runs outside its project's domain
+devctl ignore 'Ollama\.app'  # hide a desktop app from every view
+devctl ui                 # this page, at http://devctl.local
+devctl kill :3000 --tree  # stop it (and its children)
+devctl reap               # list leftovers (--yes stops them)
+devctl project ls         # shared services, who uses them
+devctl report --json      # snapshot for reporting agents
+devctl ui                 # this page</pre></section>
+<section class="card"><h2>Configure</h2>
+<pre>devctl service add pg --image postgres:16 --port 5432
+devctl service add floci --scope project \
+       --image floci/floci:latest --port 4566
+devctl set env.DATABASE_URL 'postgres://u@\${pg}/app'
+devctl profile add full --services floci,pg --default
+devctl profile use minimal
+devctl config show</pre>
+<p class="mut" style="margin-bottom:0">Config lives in <code>~/.config/devctl/</code>, never in the repo. In any coding agent, ask “set up devctl for this project”.</p></section>
+</div>`}
+
+/* ---------- render + actions */
+let LAST="";
+function render(force){if(!S)return;RID=Object.fromEntries(S.resources.map(r=>[r.id,r]));renderTabs();renderDrawer();
+  const v={overview,projects:projectsTab,leftovers,containers,processes,domains:domainsTab,help}[TAB]||overview;
+  const html=v();
+  if(html!==LAST){
+    // don't yank the page from under a tooltip or an open menu: retry shortly
+    if(!force&&document.querySelector("main [data-tip]:hover")){clearTimeout(render._t);render._t=setTimeout(render,1500);}
+    else{$("main").innerHTML=html;LAST=html;if(OPEN)openDrawer(OPEN);}
+  }
+  $("ts").textContent="updated "+S.generated+(U?"":" · measuring usage…");}
+async function load(){try{S=await (await fetch("/api/state")).json();render()}catch(e){$("ts").textContent="devctl ui is not reachable"}}
+async function loadUsage(){try{U=await (await fetch("/api/usage")).json();render()}catch(e){}}
+async function post(body){const r=await fetch("/api/action",{method:"POST",headers:{"Content-Type":"application/json","X-Devctl-Token":TOKEN},body:JSON.stringify(body)});
+  const j=await r.json();toast((j.ok?"✓ ":"✗ ")+(j.output||j.error||""));load();setTimeout(loadUsage,1500)}
+function form(title,body,onsubmit){
+  $("dlg-body").innerHTML=`<form id="frm"><div class="card-h"><h2>${title}</h2><span class="spacer"></span>${B("close","Close without saving",'type="button" data-act="close"')}</div>
+  <div class="frm">${body}</div><div class="card-h" style="margin-top:16px"><span class="spacer"></span><span id="frm-extra"></span>
+  <button class="b pri" type="submit">save</button></div></form>`;
+  $("frm").onsubmit=e=>{e.preventDefault();const f=Object.fromEntries(new FormData($("frm")));onsubmit(f);$("dlg").close()};
+  $("dlg").showModal();$("frm").querySelector("input,select")?.focus()}
+function assignForm(d){
+  const names=S.projects.map(p=>p.name);
+  form(`Assign <code>${esc(d.label)}</code>`,`
+   <label>project<select name="sel">${names.map(n=>`<option ${n===d.project?"selected":""}>${esc(n)}</option>`).join("")}
+     <option value="__new" ${names.length?"":"selected"}>+ new project…</option></select></label>
+   <label class="newp">new project name<input name="newname" placeholder="e.g. bookings-poc" pattern="[A-Za-z0-9._-]+"></label>
+   <label>workspace <span class="mut">(optional: worktree or folder name)</span><input name="workspace" value="${esc(d.ws||"")}" placeholder="e.g. feat-a"></label>
+   <p class="mut">Everything shown for this item (dashboard, ls, report) will be attributed to that project. Assignments survive restarts.</p>`,
+   f=>{const project=f.sel==="__new"?f.newname.trim():f.sel;if(!project){toast("✗ no project given");return}
+       post({op:"assign",id:d.id,project,workspace:f.workspace.trim()})});
+  const sel=$("frm").sel,np=$("frm").querySelector(".newp");const upd=()=>np.style.display=sel.value==="__new"?"":"none";sel.onchange=upd;upd();
+  if(d.project)$("frm-extra").innerHTML=B("remove assignment","Go back to detecting the owner from its folder",'type="button" id="unassign" class="b danger"');
+  const ub=$("unassign");if(ub)ub.onclick=()=>{post({op:"assign",id:d.id,project:""});$("dlg").close()};
+}
+function projectForm(){
+  form("New project",`
+   <label>name<input name="name" required pattern="[A-Za-z0-9._-]+" placeholder="e.g. api"></label>
+   <label>folders <span class="mut">(optional, comma separated: anything running under them belongs to the project)</span>
+     <input name="paths" placeholder="~/Documents/src/acme/api, ~/scratch/api-poc"></label>
+   <label>description <span class="mut">(optional)</span><input name="desc" placeholder="what this project is"></label>
+   <label>domain policy<select name="domains"><option value="optional">optional: a group of Mac processes, localhost is fine</option>
+     <option value="required">required: everything should run on its domain</option></select></label>
+   <p class="mut">Creates <code>~/.config/devctl/projects/&lt;name&gt;.toml</code>. Add services later with your agent or <code>devctl service add</code>.</p>`,
+   f=>post({op:"project-create",name:f.name.trim(),paths:f.paths,desc:f.desc.trim(),domains:f.domains}))}
+async function trace(pid){const r=await fetch("/api/trace?pid="+pid);if(!r.ok){toast("process "+pid+" is gone");load();return}
+  const t=await r.json(),sb=t.started_by;
+  const who=sb.agent_pid?`${esc(sb.agent)} session ${sb.agent_pid} (${sb.agent_alive?"still running":"ended"})`:sb.terminal?"terminal "+sb.terminal:sb.detached?"nothing: detached, its parent is launchd":sb.parent;
+  $("dlg-body").innerHTML=`<div class="card-h"><h2>pid ${t.pid} · ${esc(t.exe.split("/").pop())}</h2><span class="spacer"></span>${B("close","Close this panel",'data-act="close"')}</div>
+  <table style="margin-top:10px">${t.note?`<tr><th>note</th><td><i>“${esc(t.note.text)}”</i> <span class="mut">— ${esc(t.note.by||"")}</span></td></tr>`:""}<tr><th>command</th><td><code>${esc(t.command)}</code></td></tr>
+  ${t.entry?`<tr><th>entry</th><td><code>${esc(t.entry)}</code></td></tr>`:""}
+  <tr><th>folder</th><td><code>${esc(t.cwd||"?")}</code>${t.git_branch?` <span class="chip" data-tip="git branch of that folder">${esc(t.git_branch)}</span>`:""}</td></tr>
+  <tr><th>owner</th><td>${esc([t.project,t.worktree].filter(Boolean).join(" / ")||"no project")}</td></tr>
+  <tr><th>ports</th><td>${t.ports.map(p=>`<a target="_blank" href="http://localhost:${p}">localhost:${p}</a>`).join(", ")||"—"} <span class="mut">· ${t.connections} open connections</span></td></tr>
+  <tr><th>started by</th><td>${esc(who)}</td></tr>
+  <tr><th>usage</th><td>${mb(t.mem_bytes)} · ${t.cpu_pct}% CPU · up ${age(t.age_s)}</td></tr>
+  <tr><th>parents</th><td><code>${t.parents.map(p=>esc(p.command.split("/").pop())+"("+p.pid+")").join(" ← ")}</code></td></tr>
+  ${t.children.length?`<tr><th>children</th><td>${t.children.map(k=>`<div><code>${k.pid} · ${mb(k.mem_bytes)} · ${esc(k.args)}</code></div>`).join("")}</td></tr>`:""}
+  ${t.project_files_open.length?`<tr><th>open files</th><td>${t.project_files_open.map(f=>`<div><code>${esc(f)}</code></div>`).join("")}</td></tr>`:""}
+  </table><div class="card-h" style="margin-top:14px"><span class="spacer"></span>
+  ${B("kill",TIPS.kill,`data-act="kill" data-pid="${t.pid}"`,"danger")}${B("force kill",TIPS.force,`data-act="kill" data-pid="${t.pid}" data-force="1"`,"danger")}</div>`;
+  $("dlg").showModal()}
+document.addEventListener("click",e=>{
+  const t=e.target.closest("[data-tab]");if(t){TAB=t.dataset.tab;location.hash=TAB;render(true);window.scrollTo(0,0);return}
+  const b=e.target.closest("[data-act]");
+  if(!b){const o=e.target.closest("[data-open]");if(o&&!e.target.closest("a"))OPEN===o.dataset.open?closeDrawer():openDrawer(o.dataset.open);return}
+  const d=b.dataset;
+  if(d.act==="drawer-close"){closeDrawer();return}
+  if(d.act==="close"){$("dlg").close();return}
+  if(d.act==="trace"){trace(d.pid);return}
+  if(d.act==="assign"){assignForm(d);return}
+  if(d.act==="edit-project"){editProjectForm(d.name);return}
+  if(d.act==="accept"){post({op:"accept",id:d.id,clear:!!d.clear});return}
+  if(d.act==="delete-project"){if(confirm(`Delete the devctl config of ${d.name}? Its services, profiles and folders are forgotten. Nothing running is stopped.`))post({op:"project-delete",name:d.name});return}
+  if(d.act==="ignore"){if(confirm(`Hide every Mac process matching ${d.pattern} from devctl (all views and reports)? Undo with: devctl ignore '${d.pattern}' --remove`))post({op:"ignore",pattern:d.pattern});return}
+  if(d.act==="new-project"){projectForm();return}
+  if(d.act==="note"){const t=prompt("What is this for? (empty removes the note)",d.text||"");if(t===null)return;post({op:"note",id:d.id,text:t});return}
+  if(d.act==="kill"){if(!confirm(`${d.force?"Force-kill (SIGKILL)":"Kill"} process ${d.pid} and its children?`))return;$("dlg").open&&$("dlg").close();post({op:"kill",pid:+d.pid,force:!!d.force});return}
+  const msg={stop:`Stop ${d.id}?`,"project-down":`Stop ${d.svc} for every worktree of ${d.repo}?`,"global-down":`Stop global service ${d.svc} for every project?`,
+    "project-up":null,"global-up":null}[d.act];
+  if(msg&&!confirm(msg))return;
+  post({op:d.act,id:d.id,repo:d.repo,service:d.svc});
+});
+document.addEventListener("keydown",e=>{if(e.key==="Escape"&&OPEN&&!$("dlg").open)closeDrawer()});
+window.addEventListener("hashchange",()=>{TAB=location.hash.slice(1)||"overview";render(true)});
+$("q").addEventListener("input",()=>render(true));
+document.addEventListener("change",e=>{if(e.target.id==="ponly"){PONLY=e.target.checked;render(true)}});
+load();loadUsage();setInterval(load,5000);setInterval(loadUsage,30000);
+</script></body></html>
