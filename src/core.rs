@@ -399,8 +399,18 @@ pub fn claim_domain(wt: &mut Value, name: &str) {
     set(e, "worktree", gv(wt, "worktree"));
     set(e, "kind", strv(gs(wt, "kind").unwrap_or_else(|| "git-worktree".into())));
     set(e, "owner", gv(wt, "owner"));
-    if e.get("claimed_at").is_none() {
+    if e.get("claimed_at").is_none() || changed {
         set(e, "claimed_at", strv(now_iso()));
+    }
+    // the branch the name was claimed for: if the folder moves to another
+    // branch (a reused worktree), the daemon releases the name
+    match git_branch(&top) {
+        Some(b) => set(e, "branch", strv(b)),
+        None => {
+            if let Some(m) = e.as_object_mut() {
+                m.shift_remove("branch");
+            }
+        }
     }
     save_state(&st);
     if changed {
@@ -408,6 +418,104 @@ pub fn claim_domain(wt: &mut Value, name: &str) {
     }
     set(wt, "domain", strv(name));
     set(wt, "domain_claimed", Value::Bool(true));
+}
+
+/// the checked-out branch of a folder, None when detached or not a git checkout
+pub fn git_branch(top: &str) -> Option<String> {
+    let r = run(&["git", "-C", top, "symbolic-ref", "--short", "-q", "HEAD"], false);
+    let b = r.stdout.trim();
+    if r.code == 0 && !b.is_empty() {
+        Some(b.to_string())
+    } else {
+        None
+    }
+}
+
+/// why a claimed domain should be released now, if it should.
+/// `folder_exists`, `branch_now` and `pod_running` are passed in so the rule is testable.
+pub fn domain_release_reason(
+    e: &Value,
+    folder_exists: bool,
+    branch_now: Option<&str>,
+    pod_running: bool,
+    ttl_days: i64,
+    now: f64,
+) -> Option<String> {
+    if !folder_exists {
+        return Some("folder deleted".into());
+    }
+    if pod_running {
+        return None;
+    }
+    if let Some(b) = gs(e, "branch") {
+        if branch_now != Some(b.as_str()) {
+            return Some(format!("branch {b} is no longer checked out"));
+        }
+    }
+    if ttl_days > 0 {
+        let last = [gs(e, "last_up"), gs(e, "claimed_at")]
+            .iter()
+            .flatten()
+            .filter_map(|s| parse_iso(s))
+            .fold(f64::MIN, f64::max);
+        if last > f64::MIN && now - last > (ttl_days * 86400) as f64 {
+            return Some(format!("unused for more than {ttl_days} day(s)"));
+        }
+    }
+    None
+}
+
+/// when an unused claim expires (epoch seconds), None if it never does
+pub fn domain_expires_at(e: &Value, ttl_days: i64) -> Option<f64> {
+    if ttl_days <= 0 {
+        return None;
+    }
+    [gs(e, "last_up"), gs(e, "claimed_at")]
+        .iter()
+        .flatten()
+        .filter_map(|s| parse_iso(s))
+        .reduce(f64::max)
+        .map(|t| t + (ttl_days * 86400) as f64)
+}
+
+pub fn pod_running(e: &Value) -> bool {
+    let pod = pod_name(&gstr(e, "repo"), &gstr(e, "worktree"), gs(e, "owner").as_deref());
+    inspect(&pod).map(|c| gb(&c["State"], "Running")).unwrap_or(false)
+}
+
+/// release claimed domains nobody uses any more: folder deleted, branch changed
+/// (a reused worktree), or nothing up for `domain_ttl_days`. Returns (domain, owner, reason).
+pub fn sweep_domains(dry_run: bool) -> Vec<(String, String, String)> {
+    let ttl = gi(&settings(), "domain_ttl_days").unwrap_or(7);
+    let mut st = load_state();
+    let now = now_ts();
+    let mut released = Vec::new();
+    let mut drop_entries = Vec::new();
+    if let Value::Object(m) = &mut st {
+        for (top, e) in m.iter_mut() {
+            let Some(dom) = gs(e, "domain") else { continue };
+            let exists = Path::new(top).is_dir();
+            let branch = if exists { git_branch(top) } else { None };
+            let running = exists && docker_ok() && pod_running(e);
+            if let Some(why) = domain_release_reason(e, exists, branch.as_deref(), running, ttl, now) {
+                released.push((dom, format!("{}/{}", gstr(e, "repo"), gstr(e, "worktree")), why));
+                if !exists {
+                    drop_entries.push(top.clone());
+                } else if let Some(o) = e.as_object_mut() {
+                    o.shift_remove("domain");
+                    o.shift_remove("branch");
+                    o.shift_remove("claimed_at");
+                }
+            }
+        }
+        for t in drop_entries {
+            m.shift_remove(&t);
+        }
+    }
+    if !dry_run && !released.is_empty() {
+        save_state(&st);
+    }
+    released
 }
 
 // ============================================================ config model
@@ -865,4 +973,48 @@ pub fn users_of(service_domain: &str) -> Vec<String> {
         .map(String::from),
     );
     s.into_iter().collect()
+}
+
+#[cfg(test)]
+mod domain_tests {
+    use super::*;
+    use serde_json::json;
+
+    fn iso(t: f64) -> String {
+        chrono::DateTime::from_timestamp(t as i64, 0).unwrap().with_timezone(&chrono::Local).format("%Y-%m-%dT%H:%M:%S").to_string()
+    }
+
+    #[test]
+    fn release_rules() {
+        let now = 1_800_000_000.0;
+        let day = 86400.0;
+        let fresh = json!({"domain": "a.local", "branch": "feat/x", "claimed_at": iso(now - day), "last_up": iso(now - day)});
+        let old = json!({"domain": "a.local", "branch": "feat/x", "claimed_at": iso(now - 30.0 * day), "last_up": iso(now - 8.0 * day)});
+        // folder gone wins over everything
+        assert_eq!(domain_release_reason(&fresh, false, None, true, 7, now).as_deref(), Some("folder deleted"));
+        // something running keeps it, even if old or on another branch
+        assert_eq!(domain_release_reason(&old, true, Some("main"), true, 7, now), None);
+        // reused worktree: branch changed or detached
+        assert!(domain_release_reason(&fresh, true, Some("main"), false, 7, now).unwrap().contains("feat/x"));
+        assert!(domain_release_reason(&fresh, true, None, false, 7, now).is_some());
+        // recent and same branch: kept
+        assert_eq!(domain_release_reason(&fresh, true, Some("feat/x"), false, 7, now), None);
+        // unused longer than the TTL (last_up counts, not the claim date)
+        assert!(domain_release_reason(&old, true, Some("feat/x"), false, 7, now).unwrap().contains("7 day"));
+        assert_eq!(domain_release_reason(&old, true, Some("feat/x"), false, 10, now), None);
+        // TTL 0: never by age
+        assert_eq!(domain_release_reason(&old, true, Some("feat/x"), false, 0, now), None);
+        // no branch recorded (folders that are not git checkouts): only age and folder count
+        let folder = json!({"domain": "f.local", "claimed_at": iso(now - day)});
+        assert_eq!(domain_release_reason(&folder, true, None, false, 7, now), None);
+    }
+
+    #[test]
+    fn expiry_from_latest_use() {
+        let now = 1_800_000_000.0;
+        let e = json!({"claimed_at": iso(now - 10.0 * 86400.0), "last_up": iso(now - 86400.0)});
+        let t = domain_expires_at(&e, 7).unwrap();
+        assert!((t - (now + 6.0 * 86400.0)).abs() < 1.0);
+        assert_eq!(domain_expires_at(&e, 0), None);
+    }
 }

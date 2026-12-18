@@ -13,7 +13,8 @@ where am I / what's running
   ls [--all] [--orphans] [--project P] [--json]
                                    everything running on the machine, leftovers flagged
   ui [--port N] [--no-open] [--no-domain]
-                                   dashboard in the browser, at http://devctl.local
+                                   open the dashboard, at http://devctl.local (served by the
+                                   daemon; without it, this serves it until Ctrl-C)
                                    (and 127.0.0.1:PORT)
   watch [-n S]                     live ls in the terminal
   logs NAME [-f] [--tail N]        logs of a service or background run
@@ -34,7 +35,8 @@ where am I / what's running
   kill PID|:PORT... [--tree] [--force]
                                    SIGTERM (children first with --tree), SIGKILL
                                    after 5 s with --force
-  domains [--json] [--prune]       every domain and its owner
+  domains [--json] [--prune]       every domain, its owner and when it is released
+                                   (--prune: release unused ones now)
   report [--json] [--history N] [--no-history]
                                    snapshot for reporting agents: resources with
                                    memory/CPU, projects, domains, drift, disk,
@@ -46,14 +48,17 @@ run things (current worktree)
                                    run CMD in the pod at <workspace>.<project>.<owner>.local, with
                                    DEVCTL_<SVC>=host:port and your env templates
   env [--json|--dotenv]            the same env, for the host shell: eval "$(devctl env)"
-  down                             remove the pod + worktree services (shared ones stay)
+  down [--keep-domain]             remove the pod + worktree services (shared ones stay)
+                                   and release the domain
 
 setup (per repo)
   init [--central] [--no-global-ignore]
                                    create <repo>/.devctl/project.toml (untracked; .devctl/ is added
                                    to your global gitignore), shared by all worktrees
-  daemon [--interval S] [--once]   background watcher (installed as a launchd agent): records who
-                                   creates containers; writes rules for new project processes
+  daemon [--interval S] [--once] [--no-ui]
+                                   background watcher (installed as a launchd agent): records who
+                                   creates containers; writes rules for new project processes;
+                                   releases unused domains; serves the dashboard
   review [--project P] [--json] | review --done PROJECT NAME
                                    auto-registered rules waiting for an agent (or you) to review
   register TARGET [NAME] [--localhost] [--desc T] [--match RE] [--launcher RE] [--project P] [--anywhere]
@@ -1143,7 +1148,9 @@ fn subparsers() -> Vec<(&'static str, Parser)> {
         x.a(flag(&["--json"]));
         x.a(flag(&["--dotenv"]));
     });
-    p("down", &mut |_| {});
+    p("down", &mut |x| {
+        x.a(flag(&["--keep-domain"]));
+    });
     for scope in ["project", "global"] {
         p(scope, &mut |x| {
             let mut ch = vec!["ls", "up", "down", "rm"];
@@ -1288,6 +1295,7 @@ fn subparsers() -> Vec<(&'static str, Parser)> {
         x.a(opt(&["--interval"]).int().def(json!(60)));
         x.a(flag(&["--once"]));
         x.a(flag(&["--quiet"]));
+        x.a(flag(&["--no-ui"]).help("don't serve the dashboard (devctl ui) from the daemon"));
     });
     p("review", &mut |x| {
         x.a(opt(&["--project"]));

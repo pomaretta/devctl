@@ -351,7 +351,7 @@ pub fn cmd_exec(a: &Args) {
     }
 }
 
-pub fn cmd_down(_a: &Args) {
+pub fn cmd_down(a: &Args) {
     let wt = need_wt();
     let n = pod_down(&gstr(&wt, "pod"));
     say!(
@@ -359,6 +359,17 @@ pub fn cmd_down(_a: &Args) {
         gstr(&wt, "domain"),
         n
     );
+    // the name is free again unless asked to keep it
+    if gb(&wt, "domain_claimed") && !a.b("keep_domain") {
+        let mut st = load_state();
+        if let Some(m) = st.get_mut(gstr(&wt, "top").as_str()).and_then(|e| e.as_object_mut()) {
+            m.shift_remove("domain");
+            m.shift_remove("branch");
+            m.shift_remove("claimed_at");
+        }
+        save_state(&st);
+        say!("released {} (keep it next time with --keep-domain)", gstr(&wt, "domain"));
+    }
 }
 
 pub fn cmd_logs(a: &Args) {

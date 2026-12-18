@@ -78,6 +78,7 @@ pub fn SETTINGS() -> Value {
         "orphan_min_age": 60,         // seconds before something can be a leftover
         "ui_port": 7777,
         "notifications": false,       // macOS notifications (leftover check, session end)
+        "domain_ttl_days": 7,         // release a claimed domain unused this long (0: never)
         "tool_commands": [],          // extra regexes for editor/agent helpers to hide
     })
 }

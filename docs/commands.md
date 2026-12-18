@@ -9,7 +9,7 @@
 |---|---|
 | `context [--json]` | this worktree: domain, profile, services, endpoints |
 | `ls [--all] [--orphans] [--project P] [--json]` | everything running on the machine, leftovers flagged |
-| `ui [--port N] [--no-open] [--no-domain]` | the dashboard, at `http://devctl.local` (and `127.0.0.1:PORT`) |
+| `ui [--port N] [--no-open] [--no-domain]` | open the dashboard at `http://devctl.local` (and `127.0.0.1:PORT`); the daemon serves it, or this does until Ctrl-C when no daemon runs |
 | `watch [-n S]` | live `ls` in the terminal |
 | `logs NAME [-f] [--tail N]` | logs of a service or background run |
 | `ps [--all] [--project P] [--sort project\|mem\|cpu\|age] [-l] [--orphans] [--json]` | project processes on the Mac itself (not in containers): owner, ports, entry, memory |
@@ -20,7 +20,7 @@
 | `tree [PID\|:PORT] [--project P]` | process trees, like `pstree` |
 | `trace PID\|:PORT [--json]` | who is this: command, entry file, folder, branch, ports, open project files, parents, children |
 | `kill PID\|:PORT... [--tree] [--force]` | SIGTERM (children first with `--tree`), SIGKILL after 5 s with `--force` |
-| `domains [--json] [--prune]` | every domain and its owner |
+| `domains [--json] [--prune]` | every domain, its owner and when it is released; `--prune` releases unused ones now |
 | `report [--json] [--history N] [--no-history]` | a snapshot for reporting agents: resources, projects, domains, drift, disk, trends |
 
 ## Run things in the current worktree
@@ -30,14 +30,14 @@
 | `up [--profile P] [--domain D]` | create or update the pod and the active services |
 | `exec [-d] [--name N] [--desc TEXT] [--image I] -- CMD...` | run `CMD` in the pod at `<workspace>.<project>.<owner>.local`, with `DEVCTL_<SVC>=host:port` and your env templates |
 | `env [--json\|--dotenv]` | the same env, for the host shell: `eval "$(devctl env)"` |
-| `down` | remove the pod and the worktree's services (shared ones stay) |
+| `down [--keep-domain]` | remove the pod and the worktree's services (shared ones stay) and release its domain |
 
 ## Set up a repo
 
 | command | |
 |---|---|
 | `init [--central] [--no-global-ignore]` | create `<repo>/.devctl/project.toml` (untracked), shared by all worktrees |
-| `daemon [--interval S] [--once]` | the background watcher (a launchd agent): records who creates containers, writes rules for new project processes |
+| `daemon [--interval S] [--once] [--no-ui]` | the background watcher (a launchd agent): records who creates containers, writes rules for new project processes, releases unused domains and serves the dashboard |
 | `review [--project P] [--json]` | automatically written rules waiting for review |
 | `review --done PROJECT NAME` | mark a rule as reviewed |
 | `register TARGET [NAME] [--localhost] [--desc T] [--match RE] [--launcher RE] [--project P] [--anywhere]` | remember something you start by hand as `[processes.NAME]`, recognised every time it runs |

@@ -1138,28 +1138,38 @@ pub fn cmd_domain(a: &Args) {
 }
 
 pub fn cmd_domains(a: &Args) {
-    let mut st = load_state();
+    let st = load_state();
     let keys: Vec<String> = st.as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default();
     let stale: Vec<String> = keys.iter().filter(|t| !Path::new(t).is_dir()).cloned().collect();
     if a.b("prune") {
-        if let Some(m) = st.as_object_mut() {
-            for t in &stale {
-                m.shift_remove(t);
-            }
+        // the same sweep the daemon runs: folder deleted, branch changed, unused too long
+        let rel = sweep_domains(false);
+        for (d, o, why) in &rel {
+            say!("released {d} ({o}): {why}");
         }
-        save_state(&st);
-        say!("released {} claim(s) of deleted worktrees", stale.len());
+        say!("released {} claim(s)", rel.len());
         return;
     }
+    let ttl = gi(&settings(), "domain_ttl_days").unwrap_or(7);
     let mut rows: Vec<(String, String, String, String)> = Vec::new();
     if let Value::Object(m) = &st {
         for (t, v) in m {
             if truthy(&gv(v, "domain")) {
+                let note = if stale.contains(t) {
+                    "folder deleted".to_string()
+                } else {
+                    domain_expires_at(v, ttl)
+                        .map(|t| {
+                            let d = ((t - now_ts()) / 86400.0).ceil().max(0.0) as i64;
+                            format!("released in {d}d unless used")
+                        })
+                        .unwrap_or_default()
+                };
                 rows.push((
                     gstr(v, "domain"),
                     "worktree".into(),
                     format!("{}/{}", py_str(&gv(v, "repo")), py_str(&gv(v, "worktree"))),
-                    if stale.contains(t) { "folder deleted".into() } else { String::new() },
+                    note,
                 ));
             }
         }
@@ -1488,7 +1498,7 @@ pub fn record_creator(name: &str) -> Option<Value> {
     Some(rec)
 }
 
-fn flush_out() {
+pub fn flush_out() {
     let _ = std::io::stdout().flush();
 }
 
@@ -1536,8 +1546,15 @@ pub fn cmd_daemon(a: &Args) {
     });
     say!("devctl daemon: watching container creation and project processes every {}s", interval);
     flush_out();
+    if !a.b("no_ui") && !a.b("once") {
+        crate::report::spawn_ui_in_daemon();
+    }
     loop {
         reset_docker();
+        for (d, o, why) in sweep_domains(false) {
+            say!("{} released domain {} ({}): {}", strftime("%H:%M:%S"), d, o, why);
+            flush_out();
+        }
         let added = auto_register(&collect(), true);
         for x in &added {
             say!("{} auto-registered {}", strftime("%H:%M:%S"), x);
