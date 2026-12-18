@@ -7,8 +7,19 @@ All notable changes are listed here. The format follows
 ## [Unreleased]
 
 ### Changed
-- The installer loads a `local.devctl.ui` launchd agent: the dashboard runs at login
-  (`devctl ui --no-open`, restarted if it stops), so `http://devctl.local` always answers.
+- Domains are temporary. A claimed domain is released when its folder is deleted, when the
+  worktree moves to another branch (worktrees an agent reuses), after `domain_ttl_days`
+  (default 7) with nothing running, and on `devctl down` (`--keep-domain` keeps it). The
+  daemon does this on every pass; `devctl domains` shows when each is released and
+  `devctl domains --prune` does it now.
+- The background daemon serves the dashboard, so `http://devctl.local` answers from login
+  with no extra process (`devctl daemon --no-ui` turns it off). `devctl ui` opens it, or
+  serves it itself when no daemon is running. The installer removes the separate
+  `local.devctl.ui` agent an earlier build added.
+- A new dashboard, in the launch site's colours (navy and green, light and dark): one page
+  with what needs attention, what is running grouped by project with its domain, the
+  domains and when they are released, and a project list. Details open in a side panel.
+  Editing projects moved to the CLI (`devctl project …`, `devctl assign`).
 - `devctl ui` waits for Docker/OrbStack to create the `devctl.local` proxy instead of giving
   up when Docker is not up yet, and takes over a proxy whose dashboard is gone.
 - macOS notifications are off by default (`notifications = false`): they went through

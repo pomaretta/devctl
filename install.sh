@@ -14,7 +14,7 @@
 #   --no-agents       don't install agent instructions / skills / hooks
 #   --no-hooks        install agent instructions but no session hooks
 #   --no-mcp          don't register the devctl MCP server with your agents
-#   --no-daemon       don't load the background agents: watcher and dashboard (launchd)
+#   --no-daemon       don't load the background agent: watcher and dashboard (launchd)
 #   --notify          also load the 15-minute leftover check with macOS notifications
 #                     (needs `notifications = true` in ~/.config/devctl/config.toml)
 #   --no-gitignore    don't add .devctl/ to your global gitignore
@@ -299,10 +299,13 @@ EOF
     launchctl bootout "gui/$UID_" "$LA/$1.plist" 2>/dev/null || true
     launchctl bootstrap "gui/$UID_" "$LA/$1.plist"
   }
+  # the daemon serves the dashboard now: an older separate dashboard agent goes away first
+  if [ -f "$LA/local.devctl.ui.plist" ]; then
+    launchctl bootout "gui/$UID_" "$LA/local.devctl.ui.plist" 2>/dev/null || true
+    rm -f "$LA/local.devctl.ui.plist"
+  fi
   plist local.devctl.daemon "<string>daemon</string>" "<key>KeepAlive</key><true/>"
-  ok "watcher: records who starts containers and processes (local.devctl.daemon)"
-  plist local.devctl.ui "<string>ui</string><string>--no-open</string>" "<key>KeepAlive</key><true/>"
-  ok "dashboard at http://devctl.local, always on (local.devctl.ui)"
+  ok "watcher and dashboard: records who starts what, releases unused domains, serves http://devctl.local (local.devctl.daemon)"
   if [ "$NOTIFY" = 1 ]; then
     plist local.devctl.notify "<string>notify</string>" "<key>StartInterval</key><integer>900</integer>"
     ok "leftover check every 15 min, with a notification (local.devctl.notify; needs notifications = true)"
@@ -318,7 +321,7 @@ case ":$PATH:" in *":$PREFIX:"*) ;; *) warn "$PREFIX is not on your PATH: add  e
 say ""
 say "${G}${B}devctl $VERSION is installed.${N}"
 say ""
-say "  http://devctl.local  the dashboard (devctl ui, kept running by launchd)"
+say "  http://devctl.local  the dashboard (served by the background daemon)"
 say "  devctl ls            what's running and who owns it"
 say "  devctl help          every command"
 say "  devctl update        move to the latest release"

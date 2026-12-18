@@ -228,7 +228,7 @@ fn refresh_support_files(src: &Path, exe: &Path) {
     // the background agents keep the old binary loaded: restart them
     if cfg!(target_os = "macos") {
         let uid = unsafe { libc::getuid() };
-        for (l, what) in [("local.devctl.daemon", "background watcher"), ("local.devctl.ui", "dashboard")] {
+        for (l, what) in [("local.devctl.daemon", "background watcher and dashboard"), ("local.devctl.ui", "dashboard")] {
             if HOME.join(format!("Library/LaunchAgents/{l}.plist")).exists() {
                 if run(&["launchctl", "kickstart", "-k", &format!("gui/{uid}/{l}")], false).ok() {
                     say!("  restarted the {what} ({l})");

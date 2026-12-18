@@ -786,12 +786,16 @@ pub fn ui_state(rs: Option<&[Resource]>) -> Value {
         set(p, "description", gv(&raw, "description"));
         set(p, "config", config);
     }
+    let ttl = gi(&settings(), "domain_ttl_days").unwrap_or(7);
     if let Value::Object(m) = &st {
         for (top, v) in m {
             if truthy(&gv(v, "repo")) {
                 let p = proj(&mut projects, &vstr(&v["repo"]));
+                let expires = if truthy(&gv(v, "domain")) { domain_expires_at(v, ttl) } else { None };
                 let w = json!({"worktree": gv(v, "worktree"), "path": top, "domain": gv(v, "domain"),
-                               "profile": gv(v, "profile"), "exists": Path::new(top).is_dir(), "pod": null});
+                               "profile": gv(v, "profile"), "exists": Path::new(top).is_dir(), "pod": null,
+                               "branch": gv(v, "branch"), "last_up": gv(v, "last_up"),
+                               "expires_at": expires.map(|t| json!(t as i64)).unwrap_or(Value::Null)});
                 set(entry(p, "worktrees"), top, w);
             }
         }
@@ -1260,24 +1264,39 @@ fn ensure_proxy(port: i64, me: &str) -> bool {
     proxy_owner().is_some_and(|o| o.first().map(String::as_str) == Some(me))
 }
 
-pub fn cmd_ui(a: &Args) {
-    let port = match a.i("port") {
+fn ui_port(a: Option<&Args>) -> i64 {
+    match a.and_then(|a| a.i("port")) {
         Some(p) if p != 0 => p,
         _ => gi(&settings(), "ui_port").unwrap_or(7777),
-    };
+    }
+}
+
+fn port_answers(port: i64) -> bool {
+    let addr = std::net::SocketAddr::from(([127, 0, 0, 1], port as u16));
+    std::net::TcpStream::connect_timeout(&addr, Duration::from_millis(300)).is_ok()
+}
+
+/// serve the dashboard on 127.0.0.1:port and, with `domain`, at http://devctl.local.
+/// `embedded`: run inside the daemon (no signal handlers, nothing printed but errors);
+/// returns only if the port is taken. Otherwise it runs until Ctrl-C / SIGTERM.
+pub fn serve_ui(port: i64, domain: bool, embedded: bool, open: bool) {
     let token = token_urlsafe(16);
     let page = Arc::new(UI_HTML.replace("__TOKEN__", &token));
     let token = Arc::new(token);
 
     let srv = match tiny_http::Server::http(("127.0.0.1", port as u16)) {
         Ok(s) => s,
+        Err(e) if embedded => {
+            eprintln!("devctl daemon: dashboard not served, port {port} is taken ({e})");
+            return;
+        }
         Err(e) => die(&format!("{e}")),
     };
     let url = format!("http://127.0.0.1:{port}/");
     let me = std::process::id().to_string();
     let proxied = Arc::new(AtomicBool::new(false));
 
-    if !a.b("no_domain") {
+    if domain {
         // at login OrbStack may still be starting: try now, then keep trying.
         // The same loop self-heals: it recreates the proxy if it disappears
         // (removed, docker restarted…) or if its owner dashboard is gone, but
@@ -1287,7 +1306,7 @@ pub fn cmd_ui(a: &Args) {
         std::thread::spawn(move || loop {
             std::thread::sleep(Duration::from_secs(if proxied2.load(Ordering::SeqCst) { 15 } else { 5 }));
             let ok = ensure_proxy(port, &me2);
-            if ok && !proxied2.swap(true, Ordering::SeqCst) {
+            if ok && !proxied2.swap(true, Ordering::SeqCst) && !embedded {
                 say!("devctl ui now also on http://{UI_DOMAIN}/");
             }
             if !ok {
@@ -1295,25 +1314,33 @@ pub fn cmd_ui(a: &Args) {
             }
         });
     }
-    unsafe {
-        libc::signal(libc::SIGTERM, ui_on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
-        libc::signal(libc::SIGINT, ui_on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
-    }
-    let is_proxied = proxied.load(Ordering::SeqCst);
-    let shown = if is_proxied { format!("http://{UI_DOMAIN}/") } else { url.clone() };
-    say!(
-        "devctl ui on {}{}  (Ctrl-C to stop)",
-        shown,
-        if is_proxied {
-            format!("  (also {url})")
-        } else if !a.b("no_domain") {
-            format!("  (http://{UI_DOMAIN}/ once Docker is up)")
-        } else {
-            String::new()
+    if !embedded {
+        unsafe {
+            libc::signal(libc::SIGTERM, ui_on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
+            libc::signal(libc::SIGINT, ui_on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
         }
-    );
-    if !a.b("no_open") {
-        open_browser(&shown);
+        let is_proxied = proxied.load(Ordering::SeqCst);
+        let shown = if is_proxied { format!("http://{UI_DOMAIN}/") } else { url.clone() };
+        say!(
+            "devctl ui on {}{}  (Ctrl-C to stop)",
+            shown,
+            if is_proxied {
+                format!("  (also {url})")
+            } else if domain {
+                format!("  (http://{UI_DOMAIN}/ once Docker is up)")
+            } else {
+                String::new()
+            }
+        );
+        if open {
+            open_browser(&shown);
+        }
+    } else {
+        say!(
+            "devctl daemon: dashboard on {url}{}",
+            if domain { format!(" (and http://{UI_DOMAIN}/ while Docker runs)") } else { String::new() }
+        );
+        crate::rules::flush_out();
     }
     while !UI_STOP.load(Ordering::SeqCst) {
         match srv.recv_timeout(Duration::from_millis(200)) {
@@ -1329,11 +1356,37 @@ pub fn cmd_ui(a: &Args) {
             }
         }
     }
-    let o = if a.b("no_domain") { None } else { proxy_owner() };
+    let o = if domain { proxy_owner() } else { None };
     if let Some(o) = o {
         if o[0] == me {
             // only our own proxy
             run(&["docker", "rm", "-f", UI_PROXY], false);
         }
     }
+}
+
+/// the dashboard runs inside the background daemon; this starts it in the
+/// daemon (thread) — called by `devctl daemon` unless --no-ui
+pub fn spawn_ui_in_daemon() {
+    let port = ui_port(None);
+    std::thread::spawn(move || serve_ui(port, true, true, false));
+}
+
+pub fn cmd_ui(a: &Args) {
+    let port = ui_port(Some(a));
+    // the background daemon normally serves it already: just open it
+    if port_answers(port) {
+        let shown = match proxy_owner() {
+            Some(o) if o.get(1).map(String::as_str) == Some("true") && !a.b("no_domain") => {
+                format!("http://{UI_DOMAIN}/")
+            }
+            _ => format!("http://127.0.0.1:{port}/"),
+        };
+        say!("devctl ui is already running (the background daemon serves it): {shown}");
+        if !a.b("no_open") {
+            open_browser(&shown);
+        }
+        return;
+    }
+    serve_ui(port, !a.b("no_domain"), false, !a.b("no_open"));
 }

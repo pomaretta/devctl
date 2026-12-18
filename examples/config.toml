@@ -23,8 +23,13 @@ notifications = false
 # leftovers younger than this (seconds) are not flagged
 orphan_min_age = 60
 
-# port of `devctl ui`
+# port of the dashboard (served by the background daemon, or by `devctl ui`)
 ui_port = 7777
+
+# a claimed domain nobody uses for this many days is released (0: never).
+# It is also released when its folder is deleted, when the worktree moves to
+# another branch (a reused worktree) and on `devctl down` (--keep-domain keeps it).
+domain_ttl_days = 7
 
 # Global services: one per machine, at <name>.global.local
 # [services.floci]
