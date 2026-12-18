@@ -1447,31 +1447,69 @@ pub fn unreviewed_rules(repo: Option<&str>) -> Vec<Value> {
 
 static RX_DOCKER_EXE: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"(^|/)docker(-compose)?$").unwrap());
-static RX_CREATE_VERB: LazyLock<regex::Regex> =
-    LazyLock::new(|| regex::Regex::new(r"\b(run|create|compose|start)\b").unwrap());
+/// how strongly a process command line looks like the docker command that created container
+/// `name`: 0 = not a creator. Only the docker subcommand counts as the verb (`docker run`,
+/// `docker container create`, `docker compose … up|run|create`, `docker start`), so a
+/// watcher such as `docker events --filter event=create` is not taken for one.
+pub fn creator_score(args: &str, name: &str) -> i64 {
+    let tok: Vec<&str> = args.split_whitespace().collect();
+    if tok.is_empty() || !RX_DOCKER_EXE.is_match(tok[0]) {
+        return 0;
+    }
+    let compose_bin = tok[0].ends_with("docker-compose");
+    // the subcommands, flags (and their values, roughly) skipped
+    let words: Vec<&str> = tok[1..].iter().copied().filter(|t| !t.starts_with('-')).collect();
+    let verb = match (compose_bin, words.first().copied()) {
+        (true, _) => words.iter().copied().find(|w| matches!(*w, "up" | "run" | "create" | "start")),
+        (false, Some("container")) => words.get(1).copied().filter(|w| matches!(*w, "run" | "create" | "start")),
+        (false, Some("compose")) => words.iter().skip(1).copied().find(|w| matches!(*w, "up" | "run" | "create" | "start")),
+        (false, Some(w)) if matches!(w, "run" | "create" | "start") => Some(w),
+        _ => None,
+    };
+    if verb.is_none() {
+        return 0;
+    }
+    let named = !name.is_empty() && tok.iter().any(|t| *t == name || t.ends_with(&format!("={name}")));
+    2 + (named as i64) * 4
+}
+
+/// which process created container `name`: the best-scoring docker command that is not
+/// devctl's own (`me` and its descendants). Ties go to the newest (highest pid).
+/// `table`: pid -> (ppid, args).
+pub fn pick_creator(table: &HashMap<i64, (i64, String)>, name: &str, me: i64) -> Option<i64> {
+    let ours = |mut p: i64| {
+        for _ in 0..32 {
+            if p == me {
+                return true;
+            }
+            match table.get(&p) {
+                Some((pp, _)) if *pp > 1 && *pp != p => p = *pp,
+                _ => return false,
+            }
+        }
+        false
+    };
+    table
+        .iter()
+        .filter(|(pid, _)| !ours(**pid))
+        .map(|(pid, (_, args))| (creator_score(args, name), *pid))
+        .filter(|(score, _)| *score > 0)
+        .max()
+        .map(|(_, pid)| pid)
+}
 
 /// called on a container `create` event: find the docker command doing it and what launched it.
 pub fn record_creator(name: &str) -> Option<Value> {
     let info = crate::procs::_ps_table("pid=,ppid=,args=", &[]);
-    let mut pids: Vec<i64> = info.keys().cloned().collect();
-    pids.sort(); // dict order of `ps` output (by PID)
-    let mut best: Option<(i64, i64, String)> = None;
-    for pid in pids {
-        let f = &info[&pid];
-        if f.len() < 2 {
-            continue;
-        }
-        let args = f[1].clone();
-        let tok: Vec<&str> = args.split_whitespace().collect();
-        if tok.is_empty() || !RX_DOCKER_EXE.is_match(tok[0]) {
-            continue;
-        }
-        let score = (args.contains(name) as i64) * 4 + (RX_CREATE_VERB.is_match(&args) as i64) * 2;
-        if best.as_ref().map(|b| score > b.0).unwrap_or(true) {
-            best = Some((score, pid, args));
-        }
-    }
-    let (_, pid, args) = best?;
+    let table: HashMap<i64, (i64, String)> = info
+        .iter()
+        .filter(|(_, f)| f.len() >= 2)
+        .map(|(pid, f)| (*pid, (f[0].trim().parse().unwrap_or(0), f[1].clone())))
+        .collect();
+    // nothing found (the command already exited, or devctl made it): leave it unrecorded
+    // rather than guess
+    let pid = pick_creator(&table, name, std::process::id() as i64)?;
+    let args = table[&pid].1.clone();
     let mut anc: Vec<String> = Vec::new();
     let mut pp: i64 = info[&pid].first().and_then(|x| x.trim().parse().ok()).unwrap_or(0);
     while pp > 1 && info.contains_key(&pp) && anc.len() < 8 {
@@ -1777,5 +1815,49 @@ pub fn cmd_hook(a: &Args) {
                     .join(", "),
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod creator_tests {
+    use super::*;
+
+    #[test]
+    fn only_create_subcommands_score() {
+        assert_eq!(creator_score("docker run --rm -v /a:/b rust:latest sh -c x", "loving_allen"), 2);
+        assert_eq!(creator_score("/usr/local/bin/docker run --name api -d img", "api"), 6);
+        assert_eq!(creator_score("docker container create --name=api img", "api"), 6);
+        assert_eq!(creator_score("docker compose -f c.yml up -d", "x"), 2);
+        assert_eq!(creator_score("docker-compose up", "x"), 2);
+        // a watcher that mentions `create` is not a creator (the daemon's own event stream)
+        assert_eq!(creator_score("docker events --filter type=container --filter event=create --format {{json .}}", "x"), 0);
+        assert_eq!(creator_score("docker inspect api", "api"), 0);
+        assert_eq!(creator_score("docker ps -a", "x"), 0);
+        assert_eq!(creator_score("dockerd --run", "x"), 0);
+        assert_eq!(creator_score("vim docker-run.md", "x"), 0);
+    }
+
+    #[test]
+    fn skips_devctl_and_prefers_named_then_newest() {
+        let me = 100;
+        let mut t: HashMap<i64, (i64, String)> = HashMap::new();
+        t.insert(100, (1, "devctl daemon".into()));
+        // the daemon's own children: never the creator, even when they mention the name
+        t.insert(101, (100, "docker events --filter event=create".into()));
+        t.insert(102, (101, "docker run --name web img".into()));
+        // the user's build: a real `docker run`
+        t.insert(500, (400, "docker run --rm rust:latest cargo test".into()));
+        assert_eq!(pick_creator(&t, "loving_allen", me), Some(500));
+        // a named match beats an anonymous one
+        t.insert(300, (200, "docker run --name web img".into()));
+        assert_eq!(pick_creator(&t, "web", me), Some(300));
+        // two equal candidates: the newest wins
+        t.insert(600, (400, "docker run --rm alpine true".into()));
+        assert_eq!(pick_creator(&t, "loving_allen", me), Some(600));
+        // nothing but devctl's own docker commands: unknown, not devctl
+        let mut only_ours: HashMap<i64, (i64, String)> = HashMap::new();
+        only_ours.insert(100, (1, "devctl daemon".into()));
+        only_ours.insert(101, (100, "docker events --filter event=create".into()));
+        assert_eq!(pick_creator(&only_ours, "x", me), None);
     }
 }
