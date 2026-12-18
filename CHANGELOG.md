@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-18
+
 ### Fixed
 - The daemon no longer records itself as the creator of containers it only saw being
   created. Its own `docker events --filter event=create` looked like a `docker create` and
@@ -102,6 +104,7 @@ The first release.
   notifications.
 - `install.sh`: `curl | sh` install, upgrade and uninstall.
 
-[Unreleased]: https://github.com/pomaretta/devctl/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/pomaretta/devctl/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/pomaretta/devctl/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/pomaretta/devctl/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pomaretta/devctl/releases/tag/v0.1.0
