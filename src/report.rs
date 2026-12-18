@@ -1234,6 +1234,32 @@ fn start_proxy(port: i64, me: &str) -> bool {
     r.code == 0
 }
 
+/// make sure http://devctl.local reaches this dashboard. Returns true when our
+/// proxy is running. Re-checks Docker each time (the cached answer may be from
+/// before OrbStack started) and takes over a proxy whose dashboard is gone.
+fn ensure_proxy(port: i64, me: &str) -> bool {
+    reset_docker();
+    if !docker_ok() {
+        return false;
+    }
+    let restart = match proxy_owner() {
+        None => true,
+        Some(o) => {
+            let owner = o.first().map(String::as_str).unwrap_or("");
+            let running = o.get(1).map(String::as_str) == Some("true");
+            if owner == me {
+                !running
+            } else {
+                ui_proxy_stale(Some(owner))
+            }
+        }
+    };
+    if restart {
+        return start_proxy(port, me);
+    }
+    proxy_owner().is_some_and(|o| o.first().map(String::as_str) == Some(me))
+}
+
 pub fn cmd_ui(a: &Args) {
     let port = match a.i("port") {
         Some(p) if p != 0 => p,
@@ -1248,23 +1274,24 @@ pub fn cmd_ui(a: &Args) {
         Err(e) => die(&format!("{e}")),
     };
     let url = format!("http://127.0.0.1:{port}/");
-    let mut proxied = false;
     let me = std::process::id().to_string();
+    let proxied = Arc::new(AtomicBool::new(false));
 
-    if !a.b("no_domain") && docker_ok() {
-        proxied = start_proxy(port, &me);
-        let me2 = me.clone();
-        // self-heal: recreate the proxy if it disappears (removed, docker restarted…)
-        // unless another dashboard has taken it over
+    if !a.b("no_domain") {
+        // at login OrbStack may still be starting: try now, then keep trying.
+        // The same loop self-heals: it recreates the proxy if it disappears
+        // (removed, docker restarted…) or if its owner dashboard is gone, but
+        // leaves it alone while another live dashboard owns it.
+        proxied.store(ensure_proxy(port, &me), Ordering::SeqCst);
+        let (me2, proxied2) = (me.clone(), proxied.clone());
         std::thread::spawn(move || loop {
-            std::thread::sleep(Duration::from_secs(15));
-            let o = proxy_owner();
-            let restart = match &o {
-                None => true,
-                Some(o) => o[0] == me2 && o.get(1).map(|s| s.as_str()) != Some("true"),
-            };
-            if restart {
-                start_proxy(port, &me2);
+            std::thread::sleep(Duration::from_secs(if proxied2.load(Ordering::SeqCst) { 15 } else { 5 }));
+            let ok = ensure_proxy(port, &me2);
+            if ok && !proxied2.swap(true, Ordering::SeqCst) {
+                say!("devctl ui now also on http://{UI_DOMAIN}/");
+            }
+            if !ok {
+                proxied2.store(false, Ordering::SeqCst);
             }
         });
     }
@@ -1272,11 +1299,18 @@ pub fn cmd_ui(a: &Args) {
         libc::signal(libc::SIGTERM, ui_on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
         libc::signal(libc::SIGINT, ui_on_signal as extern "C" fn(libc::c_int) as libc::sighandler_t);
     }
-    let shown = if proxied { format!("http://{UI_DOMAIN}/") } else { url.clone() };
+    let is_proxied = proxied.load(Ordering::SeqCst);
+    let shown = if is_proxied { format!("http://{UI_DOMAIN}/") } else { url.clone() };
     say!(
         "devctl ui on {}{}  (Ctrl-C to stop)",
         shown,
-        if proxied { format!("  (also {url})") } else { String::new() }
+        if is_proxied {
+            format!("  (also {url})")
+        } else if !a.b("no_domain") {
+            format!("  (http://{UI_DOMAIN}/ once Docker is up)")
+        } else {
+            String::new()
+        }
     );
     if !a.b("no_open") {
         open_browser(&shown);
@@ -1295,7 +1329,7 @@ pub fn cmd_ui(a: &Args) {
             }
         }
     }
-    let o = if proxied { proxy_owner() } else { None };
+    let o = if a.b("no_domain") { None } else { proxy_owner() };
     if let Some(o) = o {
         if o[0] == me {
             // only our own proxy

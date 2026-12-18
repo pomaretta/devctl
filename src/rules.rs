@@ -1194,7 +1194,13 @@ pub fn cmd_domains(a: &Args) {
 }
 
 // ============================================================== hooks
+/// a macOS notification, only when `notifications = true` in config.toml.
+/// Sent through osascript, so macOS shows it as Script Editor's and a click opens
+/// Script Editor: that is why it is off by default.
 pub fn notify(title: &str, msg: &str) {
+    if !notifications_on() {
+        return;
+    }
     run(
         &[
             "osascript".to_string(),
@@ -1203,6 +1209,10 @@ pub fn notify(title: &str, msg: &str) {
         ],
         false,
     );
+}
+
+pub fn notifications_on() -> bool {
+    gb(&settings(), "notifications")
 }
 
 // ============================================================ auto-registration
@@ -1613,7 +1623,7 @@ pub fn cmd_notify(a: &Args) {
             .join(", ");
         notify(
             "devctl: leftover dev resources",
-            &format!("{} running: {}{}. Open `devctl ui`.", rs.len(), names, if rs.len() > 3 { "…" } else { "" }),
+            &format!("{} running: {}{}. See `devctl ls --orphans`.", rs.len(), names, if rs.len() > 3 { "…" } else { "" }),
         );
     }
     if let Some(p) = state.parent() {

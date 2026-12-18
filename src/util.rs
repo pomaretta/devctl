@@ -77,6 +77,7 @@ pub fn SETTINGS() -> Value {
         "on_session_end": "report",   // report | stop
         "orphan_min_age": 60,         // seconds before something can be a leftover
         "ui_port": 7777,
+        "notifications": false,       // macOS notifications (leftover check, session end)
         "tool_commands": [],          // extra regexes for editor/agent helpers to hide
     })
 }
@@ -383,6 +384,20 @@ pub fn docker_ok() -> bool {
 /// forget the cached `docker info` result (Python: _docker = None)
 pub fn reset_docker() {
     *DOCKER.lock().unwrap() = None;
+}
+
+/// same as `kill -0 PID` exiting 0
+pub fn pid_alive(p: i64) -> bool {
+    unsafe { libc::kill(p as libc::pid_t, 0) == 0 }
+}
+
+/// the dashboard proxy is stale when the `devctl ui` process named by its
+/// `devctl.ui-pid` label is gone (or the label is missing/unreadable)
+pub fn ui_proxy_stale(owner_pid: Option<&str>) -> bool {
+    match owner_pid.and_then(|o| o.trim().parse::<i64>().ok()) {
+        Some(p) if p > 0 => !pid_alive(p),
+        _ => true,
+    }
 }
 
 pub fn need_docker() {
@@ -1147,5 +1162,22 @@ mod tests {
         let t = dump_toml(&v, &[]);
         assert_eq!(t, "owner = \"acme\"\nenv = { A = \"1\" }\n\n[services.pg]\nimage = \"postgres:17\"\nports = [5432]\n");
         assert_eq!(parse_toml(&t).unwrap(), v);
+    }
+
+    #[test]
+    fn ui_proxy_stale_follows_the_owner_pid() {
+        let me = std::process::id().to_string();
+        assert!(!ui_proxy_stale(Some(&me)), "a live owner keeps the proxy");
+        assert!(ui_proxy_stale(None), "no label: stale");
+        assert!(ui_proxy_stale(Some("")), "empty label: stale");
+        assert!(ui_proxy_stale(Some("not-a-pid")), "unreadable label: stale");
+        assert!(ui_proxy_stale(Some("0")), "pid 0 is never a dashboard");
+        // highest pid on macOS/Linux is far below this
+        assert!(ui_proxy_stale(Some("2147483000")), "dead owner: stale");
+    }
+
+    #[test]
+    fn notifications_default_off() {
+        assert_eq!(SETTINGS()["notifications"], serde_json::Value::Bool(false));
     }
 }

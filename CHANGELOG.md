@@ -6,6 +6,21 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The installer loads a `local.devctl.ui` launchd agent: the dashboard runs at login
+  (`devctl ui --no-open`, restarted if it stops), so `http://devctl.local` always answers.
+- `devctl ui` waits for Docker/OrbStack to create the `devctl.local` proxy instead of giving
+  up when Docker is not up yet, and takes over a proxy whose dashboard is gone.
+- macOS notifications are off by default (`notifications = false`): they went through
+  `osascript`, so clicking one opened Script Editor. The 15-minute `local.devctl.notify`
+  agent is installed only with `install.sh --notify`, and its text points to
+  `devctl ls --orphans` instead of the dashboard.
+- `devctl update` also restarts the dashboard agent.
+
+### Fixed
+- A `devctl-ui` proxy left behind by a dashboard that was killed is now a leftover in
+  `ls`, `report` and `notify` (it was hidden, and `devctl.local` answered with an empty reply).
+
 ## [0.1.0] - 2026-12-15
 
 ### Rust

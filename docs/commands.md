@@ -103,5 +103,5 @@ Services take `--desc TEXT` in `service add`, and background runs in `exec -d`.
 | `mcp` | MCP server over stdio: devctl as tools for any coding agent |
 | `hook session-start\|session-end` | agent session hooks |
 | `agent context` | what an agent should know here (for agents without hooks) |
-| `notify` | a notification when leftovers exist (launchd) |
+| `notify` | a notification when leftovers exist (launchd, with `install.sh --notify`; needs `notifications = true`) |
 | `update [--check] [--version vX.Y.Z]` | move to the latest release |
