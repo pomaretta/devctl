@@ -6,6 +6,8 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-18
+
 ### Changed
 - Domains are temporary. A claimed domain is released when its folder is deleted, when the
   worktree moves to another branch (worktrees an agent reuses), after `domain_ttl_days`
@@ -26,7 +28,7 @@ All notable changes are listed here. The format follows
   `osascript`, so clicking one opened Script Editor. The 15-minute `local.devctl.notify`
   agent is installed only with `install.sh --notify`, and its text points to
   `devctl ls --orphans` instead of the dashboard.
-- `devctl update` also restarts the dashboard agent.
+- `devctl update` restarts the daemon (which now serves the dashboard).
 
 ### Fixed
 - A `devctl-ui` proxy left behind by a dashboard that was killed is now a leftover in
@@ -93,5 +95,6 @@ The first release.
   notifications.
 - `install.sh`: `curl | sh` install, upgrade and uninstall.
 
-[Unreleased]: https://github.com/pomaretta/devctl/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/pomaretta/devctl/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/pomaretta/devctl/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/pomaretta/devctl/releases/tag/v0.1.0
