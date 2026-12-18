@@ -6,6 +6,13 @@ All notable changes are listed here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- The daemon no longer records itself as the creator of containers it only saw being
+  created. Its own `docker events --filter event=create` looked like a `docker create` and
+  won ties against the real command. Only the docker subcommand counts now (`run`,
+  `create`, `compose up` …), devctl's own processes are skipped, and a container whose
+  creator can't be found stays unrecorded instead of guessed.
+
 ## [0.2.0] - 2026-12-18
 
 ### Changed
