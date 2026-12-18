@@ -86,8 +86,8 @@ devctl.local                     the dashboard
   start by hand (`make run fake`, `npm run dev`) without you registering anything.
 - **Invisible to the repo.** Config lives in an untracked `.devctl/` folder (ignored
   globally) or in `~/.config/devctl`. Nothing to commit, nothing for teammates to notice.
-- **A dashboard** at `http://devctl.local`, `devctl report --json` for scheduled agents, and
-  macOS notifications for leftovers.
+- **A dashboard** at `http://devctl.local`, kept running at login by launchd, and
+  `devctl report --json` for scheduled agents. macOS notifications for leftovers are opt-in.
 
 ## Quick start
 

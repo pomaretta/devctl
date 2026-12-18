@@ -22,8 +22,10 @@ Nothing else: no Python, no runtime.
 - for each coding agent it finds (Claude Code, Codex, Gemini CLI, Kiro, Cursor), registers
   the devctl MCP server and installs instructions (Claude Code also gets skills and session
   hooks). See [coding agents](agents.md);
-- loads two launchd agents: a watcher that records who starts what, and a leftover check
-  every 15 minutes.
+- loads two launchd agents: a watcher that records who starts what, and the dashboard
+  (`devctl ui --no-open`), so `http://devctl.local` answers from login. With `--notify`, a
+  third one checks for leftovers every 15 minutes and sends a macOS notification
+  (needs `notifications = true`, see [configuration](configuration.md)).
 
 Every change is listed at the end.
 
@@ -35,6 +37,7 @@ Every change is listed at the end.
 | `--no-mcp` | skip registering the MCP server |
 | `--no-hooks` | skip agent session hooks |
 | `--no-daemon` | skip the launchd agents |
+| `--notify` | also load the 15-minute leftover notification check |
 | `--no-gitignore` | leave your global gitignore alone |
 
 Pass options after `sh -s --`:

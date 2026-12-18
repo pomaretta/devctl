@@ -15,6 +15,11 @@ tool_commands = []
 # session left listening on ports)
 on_session_end = "report"
 
+# macOS notifications (leftovers, session end). Off by default: they go through
+# osascript, so macOS shows them as Script Editor's and a click opens Script Editor.
+# The periodic leftover check needs `install.sh --notify` too.
+notifications = false
+
 # leftovers younger than this (seconds) are not flagged
 orphan_min_age = 60
 

@@ -31,6 +31,7 @@ devctl never needs a tracked file in your repos.
 | `on_session_end` | `"report"` | `"stop"` stops what an ended agent session left on ports |
 | `orphan_min_age` | `60` | seconds before something can be a leftover |
 | `ui_port` | `7777` | the dashboard's local port |
+| `notifications` | `false` | macOS notifications for leftovers and ended sessions. They go through `osascript`, so a click opens Script Editor; the 15-minute check also needs `install.sh --notify` |
 | `[services.NAME]` | | global services |
 | `[[agents]]` | | more coding agents (see [agents](agents.md)) |
 

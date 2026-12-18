@@ -14,7 +14,9 @@
 #   --no-agents       don't install agent instructions / skills / hooks
 #   --no-hooks        install agent instructions but no session hooks
 #   --no-mcp          don't register the devctl MCP server with your agents
-#   --no-daemon       don't load the background watcher (launchd)
+#   --no-daemon       don't load the background agents: watcher and dashboard (launchd)
+#   --notify          also load the 15-minute leftover check with macOS notifications
+#                     (needs `notifications = true` in ~/.config/devctl/config.toml)
 #   --no-gitignore    don't add .devctl/ to your global gitignore
 #   --uninstall [--purge]
 #
@@ -26,7 +28,7 @@ REPO="${DEVCTL_REPO:-pomaretta/devctl}"
 REF="latest"
 FROM_SOURCE=0
 PREFIX="${HOME}/.local/bin"
-AGENTS=1 HOOKS=1 MCP=1 DAEMON=1 GITIGNORE=1 UNINSTALL=0 PURGE=0
+AGENTS=1 HOOKS=1 MCP=1 DAEMON=1 NOTIFY=0 GITIGNORE=1 UNINSTALL=0 PURGE=0
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -37,6 +39,7 @@ while [ $# -gt 0 ]; do
     --no-mcp) MCP=0; shift ;;
     --no-hooks) HOOKS=0; shift ;;
     --no-daemon) DAEMON=0; shift ;;
+    --notify) NOTIFY=1; shift ;;
     --no-gitignore) GITIGNORE=0; shift ;;
     --uninstall) UNINSTALL=1; shift ;;
     --purge) PURGE=1; shift ;;
@@ -104,7 +107,7 @@ mcp_claude() {   # mcp_claude add|remove [COMMAND]: user-scope server in Claude 
 if [ "$UNINSTALL" = 1 ]; then
   banner
   step "Removing devctl"
-  for l in local.devctl.daemon local.devctl.notify; do
+  for l in local.devctl.daemon local.devctl.ui local.devctl.notify; do
     if [ -f "$LA/$l.plist" ]; then
       launchctl bootout "gui/$UID_" "$LA/$l.plist" 2>/dev/null || true
       rm -f "$LA/$l.plist"; ok "launchd agent $l removed"
@@ -298,8 +301,16 @@ EOF
   }
   plist local.devctl.daemon "<string>daemon</string>" "<key>KeepAlive</key><true/>"
   ok "watcher: records who starts containers and processes (local.devctl.daemon)"
-  plist local.devctl.notify "<string>notify</string>" "<key>StartInterval</key><integer>900</integer>"
-  ok "leftover check every 15 min, with a notification (local.devctl.notify)"
+  plist local.devctl.ui "<string>ui</string><string>--no-open</string>" "<key>KeepAlive</key><true/>"
+  ok "dashboard at http://devctl.local, always on (local.devctl.ui)"
+  if [ "$NOTIFY" = 1 ]; then
+    plist local.devctl.notify "<string>notify</string>" "<key>StartInterval</key><integer>900</integer>"
+    ok "leftover check every 15 min, with a notification (local.devctl.notify; needs notifications = true)"
+  elif [ -f "$LA/local.devctl.notify.plist" ]; then
+    launchctl bootout "gui/$UID_" "$LA/local.devctl.notify.plist" 2>/dev/null || true
+    rm -f "$LA/local.devctl.notify.plist"
+    ok "15-minute notification check removed (reinstall with --notify to keep it)"
+  fi
 fi
 
 # ---------------------------------------------------------------- done
@@ -307,7 +318,7 @@ case ":$PATH:" in *":$PREFIX:"*) ;; *) warn "$PREFIX is not on your PATH: add  e
 say ""
 say "${G}${B}devctl $VERSION is installed.${N}"
 say ""
-say "  devctl ui            dashboard at http://devctl.local"
+say "  http://devctl.local  the dashboard (devctl ui, kept running by launchd)"
 say "  devctl ls            what's running and who owns it"
 say "  devctl help          every command"
 say "  devctl update        move to the latest release"

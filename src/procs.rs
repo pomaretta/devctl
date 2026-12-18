@@ -147,11 +147,6 @@ fn hb(n: f64) -> String {
     crate::report::hbytes(n)
 }
 
-fn pid_alive(p: i64) -> bool {
-    // same as `kill -0 PID` exiting 0
-    unsafe { libc::kill(p as libc::pid_t, 0) == 0 }
-}
-
 fn getpid() -> i64 {
     std::process::id() as i64
 }
@@ -329,10 +324,28 @@ pub fn collect_containers(cfg: &Value) -> Vec<Resource> {
     let mut compose: Vec<(String, Vec<Value>)> = Vec::new();
     let mut shared: Vec<Value> = Vec::new();
     let mut singles: Vec<Value> = Vec::new();
+    let mut stale_ui: Vec<Resource> = Vec::new();
     for c in data {
         let lb = labels_of(&c);
         if lab(&lb, "devctl.kind").as_deref() == Some("ui") {
-            continue; // devctl's own dashboard proxy
+            // devctl's own dashboard proxy: hidden while its dashboard runs,
+            // a leftover once that process is gone (it forwards to nothing)
+            let owner = lab(&lb, "devctl.ui-pid");
+            if !ui_proxy_stale(owner.as_deref()) {
+                continue;
+            }
+            let n = cname(&c);
+            let mut r = Resource::new(&format!("container:{n}"), "container", &n, None);
+            r.domain = Some(UI_DOMAIN.to_string());
+            r.age_s = _age(std::slice::from_ref(&c));
+            r.status = "orphan".into();
+            r.reason = format!(
+                "devctl ui proxy; its dashboard (pid {}) is gone",
+                owner.filter(|o| !o.is_empty()).unwrap_or_else(|| "?".into())
+            );
+            r.detail = json!({"image": gv(&c["Config"], "Image"), "label_desc": "devctl dashboard proxy"});
+            stale_ui.push(r);
+            continue;
         }
         if let Some(pn) = gs(&lb, "devctl.pod-name") {
             push_group(&mut pods, pn, c);
@@ -344,7 +357,7 @@ pub fn collect_containers(cfg: &Value) -> Vec<Resource> {
             singles.push(c);
         }
     }
-    let mut res = Vec::new();
+    let mut res = stale_ui;
     for (pod, cs) in &pods {
         let lb = cs
             .iter()
